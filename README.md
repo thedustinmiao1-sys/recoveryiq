@@ -107,8 +107,8 @@ per category cannot describe a $30 and a $300 item in the same category.
 3. `allowed_channels` must list at least one valid channel.
 4. Material uplift threshold defaults to $100 per lot.
 5. Default channel economics are invented placeholders tuned to produce a
-   plausible synthetic picture (about 14% baseline vs 20% optimized recovery,
-   about $54k modeled uplift on about $1.0M at cost). Aged stock gets lower
+   plausible synthetic picture (about 13.7% baseline vs 18.9% optimized recovery,
+   about $48k modeled uplift on about $1.0M at cost). Aged stock gets lower
    clearance and transfer odds and prices.
    They are not market data.
 6. The synthetic "current routing" is a simple static rule (age and condition
@@ -122,6 +122,9 @@ per category cannot describe a $30 and a $300 item in the same category.
 - **Age bands are coarse.** Four fixed bands; no seasonality or style-specific decay.
 - **Transfers use average demand**, not a specific destination store's demand.
 - Donation tax benefits are excluded by design.
+- A category override with "any age" beats the generic aged-stock rows at every age. Band category overrides explicitly if they should decay with age (the footwear defaults do).
+- The price basis selector applies to sale price and fallback together.
+- Browser storage holds roughly 5 MB; very large uploads work but are not saved across reloads (the app warns).
 
 ## Next steps
 

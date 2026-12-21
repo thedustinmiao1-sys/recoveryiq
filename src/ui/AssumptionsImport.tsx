@@ -150,6 +150,7 @@ function NumberCell({ a, field, onCommit }: { a: ChannelAssumption; field: Numer
       <input
         type="text" inputMode="decimal" value={shown} aria-invalid={!!error} title={error ?? undefined}
         aria-label={`${CHANNEL_LABELS[a.channelId]} ${field}`}
+        onFocus={(e) => e.target.select()}
         onChange={(e) => setDraft(e.target.value)}
         onBlur={() => { if (draft !== null && !error) onCommit(parsed); if (!error) setDraft(null); }}
         onKeyDown={(e) => { if (e.key === 'Enter') (e.target as HTMLInputElement).blur(); if (e.key === 'Escape') setDraft(null); }}
