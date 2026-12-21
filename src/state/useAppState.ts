@@ -9,10 +9,10 @@ import { generateSyntheticInventory } from '../data/synthetic';
 import { runEngine } from '../engine/recovery';
 import type { ChannelAssumption, EngineSettings, InventoryRecord } from '../engine/types';
 import { DEFAULT_SETTINGS } from '../engine/types';
-import type { ApprovalDecision, Approvals } from './daily';
+import { decideApproval, EMPTY_OPS, log, requestApproval, type OpsState } from '../ops/state';
 
-// v3: department-store data (new departments, tier rules, approvals). Older saved data is ignored.
-const STORAGE_KEY = 'recoveryiq.v3';
+// v4: workflow state (decisions, receipts, lots, approvals, audit trail). Older saved data is ignored.
+const STORAGE_KEY = 'recoveryiq.v4';
 
 export interface Persisted {
   dataSource: 'demo' | 'upload';
@@ -20,8 +20,8 @@ export interface Persisted {
   records?: InventoryRecord[]; // only stored for uploads; demo data is regenerated
   assumptions: ChannelAssumption[];
   settings: EngineSettings;
-  /** VP decisions on lots flagged needs_approval, by record id. */
-  approvals?: Approvals;
+  /** Everything people did in the workflow, with the audit trail. */
+  ops?: OpsState;
 }
 
 function load(): Persisted {
@@ -36,8 +36,6 @@ function load(): Persisted {
   }
   return { dataSource: 'demo', assumptions: defaultAssumptions(), settings: DEFAULT_SETTINGS };
 }
-
-const EMPTY_APPROVALS: Approvals = {};
 
 export function useAppState() {
   const [state, setState] = useState<Persisted>(load);
@@ -69,23 +67,34 @@ export function useAppState() {
     results,
     assumptions: state.assumptions,
     settings: state.settings,
-    approvals: state.approvals ?? EMPTY_APPROVALS,
+    ops: state.ops ?? EMPTY_OPS,
     dataSource: state.dataSource,
     uploadName: state.uploadName,
     storageWarning,
-    setAssumptions: (assumptions: ChannelAssumption[]) => update((s) => ({ ...s, assumptions })),
-    setSettings: (settings: EngineSettings) => update((s) => ({ ...s, settings })),
-    decide: (recordId: string, decision: ApprovalDecision | null) =>
+    /** Control changes are logged against the person who made them. */
+    setAssumptions: (assumptions: ChannelAssumption[], by = 'system', detail = 'Channel assumptions edited.') =>
+      update((s) => ({ ...s, assumptions, ops: log(s.ops ?? EMPTY_OPS, { userId: by, action: 'control_changed', target: 'Assumptions', detail }, new Date().toISOString()) })),
+    setSettings: (settings: EngineSettings, by = 'system', detail = 'Settings changed.') =>
+      update((s) => ({ ...s, settings, ops: log(s.ops ?? EMPTY_OPS, { userId: by, action: 'control_changed', target: 'Settings', detail }, new Date().toISOString()) })),
+    /** Apply a workflow action. Actions are pure functions of the ops state. */
+    act: (fn: (ops: OpsState, at: string) => OpsState) => update((s) => ({ ...s, ops: fn(s.ops ?? EMPTY_OPS, new Date().toISOString()) })),
+    /** Rule changes (approval threshold, channel rules by tier) need a second person to approve. */
+    proposeRule: (patch: Partial<EngineSettings>, summary: string, by: string) =>
+      update((s) => ({ ...s, ops: requestApproval(s.ops ?? EMPTY_OPS, { kind: 'rule_change', recordId: 'Controls', channel: 'disposal', requestedBy: by, lotRetailCents: 0, stakeCents: 0, patch, summary }, new Date().toISOString()) })),
+    /** Approve or reject any request; an approved rule change is applied in the same step. */
+    decide: (id: string, decision: 'approved' | 'rejected', by: string) =>
       update((s) => {
-        const approvals = { ...(s.approvals ?? {}) };
-        if (decision) approvals[recordId] = decision;
-        else delete approvals[recordId];
-        return { ...s, approvals };
+        const ops = decideApproval(s.ops ?? EMPTY_OPS, id, decision, by, new Date().toISOString());
+        const req = ops.approvals.find((a) => a.id === id);
+        const applied = req?.kind === 'rule_change' && req.status === 'approved' && req.decidedBy === by && req.patch;
+        return { ...s, ops, settings: applied ? { ...s.settings, ...req.patch } : s.settings };
       }),
+    resetWorkflow: () => update((s) => ({ ...s, ops: EMPTY_OPS })),
     loadUpload: (name: string, recs: InventoryRecord[]) =>
-      update((s) => ({ ...s, dataSource: 'upload', uploadName: name, records: recs, approvals: {} })),
-    resetDemoData: () => update((s) => ({ ...s, dataSource: 'demo', uploadName: undefined, records: undefined, approvals: {} })),
-    resetAssumptions: () => update((s) => ({ ...s, assumptions: defaultAssumptions(), settings: DEFAULT_SETTINGS })),
+      update((s) => ({ ...s, dataSource: 'upload', uploadName: name, records: recs, ops: EMPTY_OPS })),
+    resetDemoData: () => update((s) => ({ ...s, dataSource: 'demo', uploadName: undefined, records: undefined, ops: EMPTY_OPS })),
+    resetAssumptions: (by = 'system') =>
+      update((s) => ({ ...s, assumptions: defaultAssumptions(), settings: DEFAULT_SETTINGS, ops: log(s.ops ?? EMPTY_OPS, { userId: by, action: 'control_changed', target: 'Settings', detail: 'Reset all assumptions and settings to defaults.' }, new Date().toISOString()) })),
   };
 }
 

@@ -10,7 +10,7 @@ import {
   approvalState, asOfDate, channelToAct, dcRows, palletsReady, pullList, shortReason, storeList, storeMove, TREND_WEEKS, weekIndex, weeklyTrend,
 } from '../src/state/daily';
 
-const S0: EngineSettings = { ...DEFAULT_SETTINGS, storeToWarehouseCents: 0, warehouseToStoreCents: 0 };
+const S0: EngineSettings = { ...DEFAULT_SETTINGS, storeToWarehouseCents: 0, warehouseToStoreCents: 0, dcReceivingCents: 0, dcStorageCents: 0, storeHandlingCents: 0 };
 
 const rec = (over: Partial<InventoryRecord> = {}): InventoryRecord => ({
   recordId: 'R1', sku: 'S1', productName: 'Coat', category: 'womens_coats', locationId: 'STR-0001', quantity: 10,

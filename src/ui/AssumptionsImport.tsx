@@ -127,11 +127,14 @@ function ImportPanel({ app }: { app: AppState }) {
 type NumericSettingKey = { [K in keyof EngineSettings]: EngineSettings[K] extends number ? K : never }[keyof EngineSettings];
 
 const SETTING_FIELDS: { key: NumericSettingKey; label: string; help: string }[] = [
-  { key: 'highValueRetailCents', label: 'High-value threshold, retail per unit ($)', help: 'Items at or above this are flagged when headed to a flat pallet.' },
-  { key: 'materialUpliftThresholdCents', label: 'Material uplift per lot ($)', help: 'Lots whose recommendation beats today by at least this are flagged.' },
-  { key: 'approvalLotRetailCents', label: 'Approval needed above, lot retail ($)', help: 'Changing the route of a lot worth this much at retail needs a VP approval.' },
-  { key: 'storeToWarehouseCents', label: 'Store → warehouse freight per unit ($)', help: 'Charged when a store lot goes to a warehouse channel.' },
-  { key: 'warehouseToStoreCents', label: 'Warehouse → store freight per unit ($)', help: 'Charged when a warehouse lot goes back to a store.' },
+  { key: 'highValueRetailCents', label: 'High-value threshold, retail per unit ($)', help: 'Items at or above this are flagged when headed for a mixed lot.' },
+  { key: 'approvalLotRetailCents', label: 'Approval needed above, lot retail ($)', help: 'Moving a lot worth this much needs a second person. Rule change: needs approval.' },
+  { key: 'materialUpliftThresholdCents', label: 'Material uplift per lot ($)', help: 'Lots whose recommendation beats the standard route by at least this are flagged.' },
+  { key: 'storeToWarehouseCents', label: 'Outbound freight, store to DC ($/unit)', help: 'Default when a lot has no freight of its own.' },
+  { key: 'dcReceivingCents', label: 'DC receiving and processing ($/unit)', help: 'Scanning, sorting and lot-building labor.' },
+  { key: 'dcStorageCents', label: 'DC storage ($/unit)', help: 'Holding cost while the lot waits for sale.' },
+  { key: 'warehouseToStoreCents', label: 'Return freight, DC to store ($/unit)', help: 'Default when a lot has no freight of its own.' },
+  { key: 'storeHandlingCents', label: 'Store handling on return ($/unit)', help: 'Receiving, re-ticketing and putaway at the store.' },
 ];
 
 function SettingField({ app, field }: { app: AppState; field: (typeof SETTING_FIELDS)[number] }) {
@@ -155,7 +158,7 @@ function SettingsPanel({ app }: { app: AppState }) {
   return (
     <section className="card">
       <header className="card-head">
-        <div><h3>Thresholds and freight</h3><p className="muted small">Apply to every screen as soon as you leave the field.</p></div>
+        <div><h3>Thresholds and round-trip cost</h3><p className="muted small">Costs apply to every screen as soon as you leave the field. The approval threshold becomes a proposal for a second person.</p></div>
         <button className="btn ghost" onClick={() => app.resetAssumptions()}>Reset all assumptions and settings</button>
       </header>
       <div className="settings-grid">

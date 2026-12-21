@@ -4,8 +4,9 @@
  * screen and should be replaced with figures from discovery interviews.
  *
  * Store channels price off the CURRENT ticket (after markdowns), because that
- * is what a shopper sees. Off-price buyers bid a share of original retail.
- * Flat pallets pay a fixed amount per item whatever is inside, which is
+ * is what a shopper sees. Sorted, itemized lots (one department, a full
+ * item list) draw off-price buyers who bid a share of original retail. Mixed
+ * bulk lots sell for a flat amount per item whatever is inside, which is
  * exactly why high-value items lose money there.
  */
 import { CATEGORIES } from './synthetic';
@@ -47,7 +48,7 @@ export const DEMAND_INDEX: Record<string, number> = {
   tabletop: 0.85,
 };
 
-// Flat pallet: about $180 for 20 mixed items, whatever is inside.
+// Mixed bulk lot: about $180 for 20 mixed items, whatever is inside.
 const FLAT_NEW = 900;
 const FLAT_OPEN = 700;
 const FLAT_DAMAGED = 300;

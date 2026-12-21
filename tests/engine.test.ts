@@ -3,7 +3,7 @@ import { evaluateRecord as evaluateRecordReal, indexAssumptions, networkFreightC
 import { DEFAULT_SETTINGS, type EngineSettings } from '../src/engine/types';
 
 // The brief's worked examples ignore store <-> warehouse freight; network tests below turn it on.
-const S0: EngineSettings = { ...DEFAULT_SETTINGS, storeToWarehouseCents: 0, warehouseToStoreCents: 0 };
+const S0: EngineSettings = { ...DEFAULT_SETTINGS, storeToWarehouseCents: 0, warehouseToStoreCents: 0, dcReceivingCents: 0, dcStorageCents: 0, storeHandlingCents: 0 };
 const runEngine = (r: InventoryRecord[], a: ChannelAssumption[], s: EngineSettings = S0) => runEngineReal(r, a, s);
 const evaluateRecord = (r: InventoryRecord, idx: ReturnType<typeof indexAssumptions>, s: Partial<EngineSettings> = {}) =>
   evaluateRecordReal(r, idx, { ...S0, ...s });
@@ -241,7 +241,7 @@ describe('value basis', () => {
 });
 
 describe('network freight, send-backs and high-value flags', () => {
-  const settings: EngineSettings = { ...DEFAULT_SETTINGS, storeToWarehouseCents: 300, warehouseToStoreCents: 500, highValueRetailCents: 25_000 };
+  const settings: EngineSettings = { ...DEFAULT_SETTINGS, storeToWarehouseCents: 200, dcReceivingCents: 60, dcStorageCents: 40, warehouseToStoreCents: 350, storeHandlingCents: 150, highValueRetailCents: 25_000 };
   const A = [fixed('store_clearance', 1, 10000, 0, 0), fixed('off_price', 1, 9800, 0, 0), fixed('liquidation', 1, 900, 0, 0), fixed('donation', 1, 0, 0, 60)];
   const base = { quantity: 2, allowedChannels: ['store_clearance', 'off_price', 'liquidation', 'donation'] as ChannelId[] };
 

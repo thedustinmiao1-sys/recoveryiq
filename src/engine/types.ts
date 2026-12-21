@@ -206,10 +206,22 @@ export interface EngineSettings {
   materialUpliftThresholdCents: number;
   /** Unit retail price at or above this counts as high value. Default $250. */
   highValueRetailCents: number;
-  /** Per-unit freight and handling to move goods from a store to its warehouse. */
+  /**
+   * Round-trip cost, per unit, in five parts. Going to a DC costs outbound
+   * freight + DC receiving and processing + storage; coming back costs return
+   * freight + store handling. A lot's own freight figures (if present) replace
+   * the two freight defaults only.
+   */
+  /** Outbound freight, store to DC. */
   storeToWarehouseCents: number;
-  /** Per-unit freight, pick and handling to send goods from a warehouse back to a store. */
+  /** DC receiving, scanning and processing labor. */
+  dcReceivingCents: number;
+  /** DC storage while the lot waits for sale. */
+  dcStorageCents: number;
+  /** Return freight, DC to store. */
   warehouseToStoreCents: number;
+  /** Store receiving, re-ticketing and putaway. */
+  storeHandlingCents: number;
   /** Channels each brand tier may never use (brand protection, licensing). */
   tierPolicy: Record<BrandTier, ChannelId[]>;
   /** A changed recommendation on a lot worth at least this much at original retail needs VP approval. */
@@ -219,8 +231,11 @@ export interface EngineSettings {
 export const DEFAULT_SETTINGS: EngineSettings = {
   materialUpliftThresholdCents: 10_000,
   highValueRetailCents: 25_000,
-  storeToWarehouseCents: 250,
-  warehouseToStoreCents: 450,
+  storeToWarehouseCents: 150,
+  dcReceivingCents: 60,
+  dcStorageCents: 40,
+  warehouseToStoreCents: 300,
+  storeHandlingCents: 150,
   tierPolicy: {
     private_label: [],
     national: [],
@@ -229,3 +244,10 @@ export const DEFAULT_SETTINGS: EngineSettings = {
   },
   approvalLotRetailCents: 1_000_000,
 };
+
+/** Per-unit cost of the store -> DC leg (freight override replaces the default freight only). */
+export const toDcCostCents = (s: EngineSettings, freight?: number) => (freight ?? s.storeToWarehouseCents) + s.dcReceivingCents + s.dcStorageCents;
+/** Per-unit cost of the DC -> store leg. */
+export const toStoreCostCents = (s: EngineSettings, freight?: number) => (freight ?? s.warehouseToStoreCents) + s.storeHandlingCents;
+/** Full round trip, per unit: the avoidable cost when goods go to a DC only to come back. */
+export const roundTripCents = (s: EngineSettings) => toDcCostCents(s) + toStoreCostCents(s);

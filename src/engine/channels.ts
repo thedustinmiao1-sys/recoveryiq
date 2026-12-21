@@ -2,26 +2,26 @@ import type { ChannelId, Condition } from './types';
 import { CHANNEL_IDS } from './types';
 
 export const CHANNEL_LABELS: Record<ChannelId, string> = {
-  store_clearance: 'Keep in store (clearance)',
-  transfer: 'Transfer to another store',
-  off_price: 'Off-price buyer (manifested)',
-  liquidation: 'Flat pallet (third party)',
+  store_clearance: 'Resell in this store (clearance)',
+  transfer: 'Store-to-store transfer',
+  off_price: 'Liquidation: sorted lot (itemized, by department)',
+  liquidation: 'Liquidation: mixed bulk lot',
   vendor_return: 'Return to vendor',
-  donation: 'Donation',
-  recycle: 'Textile recycling',
-  disposal: 'Disposal',
+  donation: 'Donate',
+  recycle: 'Recycle (textile or material)',
+  disposal: 'Dispose',
 };
 
 /** Short labels for tight spaces (charts, tables). */
 export const CHANNEL_SHORT: Record<ChannelId, string> = {
-  store_clearance: 'Keep in store',
-  transfer: 'Store transfer',
-  off_price: 'Manifested off-price',
-  liquidation: 'Flat pallet',
+  store_clearance: 'Resell in store',
+  transfer: 'Transfer',
+  off_price: 'Sorted lot',
+  liquidation: 'Mixed lot',
   vendor_return: 'Return to vendor',
-  donation: 'Donation',
-  recycle: 'Textile recycling',
-  disposal: 'Disposal',
+  donation: 'Donate',
+  recycle: 'Recycle',
+  disposal: 'Dispose',
 };
 
 /**

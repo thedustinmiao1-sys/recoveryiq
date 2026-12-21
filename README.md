@@ -15,28 +15,34 @@ modeled uplift is not realized savings.
 |---|---|---|
 | 1 | Decision engine, metrics, CSV validation, synthetic data, tests | Done |
 | 2 | Dashboard, inventory explorer, disposition detail, assumptions & import, CSV export | Done |
-| 3 | Network model for a VP of stores and warehouses: store-to-warehouse freight, send-back cost, high-value flags, store decisions, warehouse catch (scan and route, flat vs manifested pallets), results tracking | Done (first pass) |
-| 4 | Role-based app (VP weekly review, approvals and controls; warehouse manager and store manager daily views), global search, department-store demo data with brand tiers, markdowns, vendors and messy fields | Done (first pass) |
+| 3 | Network model: store-to-warehouse freight, send-back cost, high-value flags | Done |
+| 4 | Role-based views, global search, department-store demo data with brand tiers, markdowns, vendors and messy fields | Done |
+| 5 (v4) | Decision workflow: store penny-out scan with a second opinion, warehouse receiving and send-backs, lot builder, sales early warning, Director weekly and VP monthly views, controls with approvals, segregation of duties and an audit trail; full round-trip cost | Done (first pass) |
 
-## Screens
+## Screens (v4)
 
-The left nav changes with the role you are viewing as. Global search (top bar) finds a store, DC, SKU, lot or vendor from anywhere.
+"Signed in as" in the sidebar switches between five fictional people. There are no real logins: the switch simulates who may do what, so segregation of duties can be demonstrated. Every action is written to the audit trail and saved in this browser. The demo day is Dec 18, 2026, the newest date in the data.
 
-**VP, Stores & Distribution (weekly)**
-- **Weekly review:** recovery rate, recovered per unit and avoidable send-back cost; 8-week trend by the week excess was identified; regions and DCs with weekly sparklines; talking points.
-- **Approvals:** route changes on lots worth $10,000+ at retail (editable) wait here. Pending lots show as on hold in the daily views; a rejection keeps today's route.
-- **Network detail / Store network:** the v2 analytical screens with filters.
-- **Results:** recommended vs actual (simulated until an outcomes CSV is uploaded).
-- **Controls:** thresholds and freight, channel rules by brand tier, the channel assumption table, and inventory upload with a validation report (errors, warnings, vendor name merges).
+**Store manager, daily: Penny-out decisions.** Scan an item (or "Scan next item": overdue first, then the most money at stake). You see the standard instruction next to a second opinion ("Transfer, don't liquidate") with the per-unit net of the top options after the full round trip. Units and condition can be corrected, which re-scores the item. Confirm, keep the standard instruction with a reason, or request approval on high-value moves. Items bound for the DC are packed and the carton closed into a shipment the DC sees right away. A second scan of a decided item is blocked.
 
-**Warehouse manager (daily)**
-- **Today at the DC:** open lots ranked by value at risk, a pull list (planned for a flat pallet but worth more elsewhere), and pallets ready to sell, with downloadable pull lists and item-level manifests.
-- **Receiving scan:** scan-and-route demo for inbound lots.
+**Warehouse supervisor, daily.**
+- **Receiving:** scan cartons against inbound shipments. High-value, damaged, open-box and detail-sort departments are counted unit by unit by condition; the rest by carton. Shortages, overages and misroutes open discrepancies (accept count, claim with the store, reroute). Duplicate scans are blocked.
+- **Send-back list:** replaces the manual spreadsheet. Suggests items worth more back in a store even after the round trip, tracks who flagged, who approved and shipped, and downloads as CSV.
+- **Lot builder:** suggests sorted department lots and mixed bulk lots, shows the gain from sorting, sets a starting bid and downloads an item-level manifest for a B2B auction platform. An item cannot go into two lots.
 
-**Store manager (daily)**
-- **Today in store:** every excess lot with one action (hold, transfer, send to DC, donate or dispose, wait) and a one-line reason. Downloadable.
+**Liquidation sales, daily.**
+- **Incoming lots:** an early warning of liquidation goods by DC and stage (still at stores, in transit, at the DC, built, listed) and by department, so buyers can be lined up before lots exist.
+- **Lot sales:** list built lots and record the winning bid and buyer. The person who built a lot cannot record its sale.
 
-**Everyone:** **Inventory** search, sort and export, with a full channel comparison per lot.
+**Director, Reverse Logistics (champion), weekly:** net recovery, avoidable logistics cost, recommended vs actual and routing compliance; trend by week, by channel, stores leaving the most on the table, DCs. Also Approvals, Partners, Controls and the Audit trail.
+
+**VP, Supply Chain (buyer), monthly:** four-week KPIs, a modeled business case (annualized, clearly labeled as not realized), controls health, DCs.
+
+**Controls:** costs, thresholds and the channel assumption table (Director only). Approval-threshold and channel-rule changes are proposals that a second person must approve; nobody can approve their own request.
+
+**Everyone:** Inventory search, sort and export, with a full channel comparison per lot.
+
+Pilot history in the leadership views is **simulated** (teams follow about 70% of recommendations; sale prices vary around the model) and is labeled so on screen.
 
 ## Demo data
 
@@ -70,9 +76,10 @@ expected net per unit = p × sale price + (1 − p) × fallback net value
 - `p` is the probability the unit sells in that channel within its selling window.
 - Costs are incurred whether or not the unit sells.
 - The fallback value is what happens to unsold units, already net of its own costs.
-- Costs also include store ↔ warehouse freight when a channel is executed somewhere other than where the lot sits: a store lot going to a warehouse channel (off-price, flat pallet, vendor return, textile recycling) pays store → warehouse freight; a warehouse lot going back to a store pays warehouse → store freight. Donation and disposal happen locally.
-- **Send-back cost** = units × (store → warehouse + warehouse → store freight) for warehouse lots whose best channel is a store: they paid to come in and will pay again to go back.
-- **High value in flat pallet** = retail at or above the threshold (default $250) and today's route is a flat pallet.
+- Costs also include store ↔ warehouse freight when a channel is executed somewhere other than where the lot sits: a store lot going to a warehouse channel (sorted or mixed lots, vendor return, textile recycling) pays the trip to the DC; a DC lot going back to a store pays the trip back. Donation and disposal happen locally.
+- **Full round trip.** Sending goods to a DC costs outbound freight + DC receiving and processing + DC storage ($1.50 + $0.60 + $0.40 per unit by default). Bringing them back to a store costs return freight + store handling ($3.00 + $1.50). A lot's own freight, when known, replaces only the freight part.
+- **Send-back cost** = units × the full round trip ($7.00 per unit by default) for DC lots whose best channel is a store: that money is already spent or about to be.
+- **High value in a mixed lot** = retail at or above the threshold (default $250) and today's route is a mixed bulk lot.
 - **Net recovered per unit** = net recovery ÷ units, on comparable lots.
 - The highest net value wins. Ties keep the current channel, then follow the
   standard channel order. Negative values are kept, not clamped to zero.
@@ -97,7 +104,10 @@ src/data/defaultAssumptions.ts  synthetic channel economics
 src/data/assumptionRules.ts     validation for edited assumptions
 src/data/export.ts              recommendations CSV export
 src/data/outcomes.ts            results tracking: outcome upload, simulation, comparison
-src/state/daily.ts              daily views, approvals and weekly trend logic (pure, tested)
+src/ops/model.ts                people and roles, store tasks, cartons and shipments, partners (fictional)
+src/ops/state.ts                workflow state: decisions, receipts, send-backs, approvals, lots, audit, permissions (pure, tested)
+src/ops/selectors.ts            lot suggestions, sales pipeline, simulated pilot history
+src/state/daily.ts              shared reason text and older daily-view logic (pure, tested)
 src/state/                      filters and browser-saved app state
 src/ui/                         screens and components
 public/inventory_template.csv   small template for uploads
@@ -147,32 +157,31 @@ per category cannot describe a $30 and a $300 item in the same category.
 1. Hard condition rule: unsellable goods can only go to return to vendor, textile recycling or disposal.
 2. Blank `current_channel` is an exception, not a rejected row.
 3. `allowed_channels` must list at least one valid channel.
-4. Thresholds default to $250 retail (high value) and $100 per lot (material uplift); freight to $2.50 store → warehouse and $4.50 warehouse → store per unit. All editable.
-5. Channel economics are invented placeholders for a department store. Flat pallets pay a fixed amount per item ($9 new, $7 open box, $3 damaged), whatever is inside; manifested off-price pays a share of retail. Vendors only take back defects, where an agreement exists.
+4. Thresholds default to $250 retail (high value) and $100 per lot (material uplift). Round trip: $1.50 outbound freight, $0.60 DC receiving, $0.40 DC storage, $3.00 return freight, $1.50 store handling per unit. All editable placeholders.
+5. Channel economics are invented placeholders for a department store. Mixed bulk lots pay a fixed amount per item ($9 new, $7 open box, $3 damaged), whatever is inside; sorted, itemized lots pay a share of retail. Vendors only take back defects, where an agreement exists.
 6. Women's departments get a higher demand index (dresses 1.15, sportswear and handbags 1.10). This is the founder's field observation, a hypothesis to validate.
 7. Store odds and prices fall with age: ×0.85/0.90 at 91–180 days, ×0.65/0.75 at 181–365, ×0.40/0.60 beyond.
-8. Today's routing in the synthetic data is a simple static rule: aged store excess ships to flat pallets, warehouses default to flat pallets, and someone occasionally sends a pricey item back by hand.
-9. Channel rules by brand tier (editable in Controls): premium may not go to flat pallets; luxury may not go to flat pallets or donation.
-10. Route changes on lots worth $10,000+ at retail need VP approval.
+8. Today's routing in the synthetic data is a simple static rule: aged store excess ships to mixed bulk lots, warehouses default to mixed bulk lots, and someone occasionally sends a pricey item back by hand.
+9. Channel rules by brand tier (editable in Controls): premium may not go to mixed bulk lots; luxury may not go to mixed bulk lots or donation.
+10. Route changes on lots worth $10,000+ at retail need a second person's approval (Director or VP).
+13. Starting bid = 70% of expected sale value, rounded down to $25. Store tasks are due 10 days after penny-out. About 5% of cartons arrive short, 2% over and 1.5% misrouted (simulated).
+14. Buyers (Northgate Off-Price, Brightway Stores, Summit Liquidation Co., Harbor Export Trading, Bulkline Resale), their prices, payment terms and dispute rates are fictional.
 11. Opened or damaged beauty cannot be resold or donated (hygiene); small kitchen appliances cannot go to landfill (e-waste).
 12. The default picture is about 18.8% recovery today vs 25.8% recommended on ~$11.9M of excess at cost over 8 weeks ($11.96 vs $16.44 per unit). This gap is a product of the assumptions above, not evidence.
 
 ## Known limitations
 
-- **No time dimension.** Probability of sale has no explicit window, and holding
-  or carrying costs are not modeled. This favors slower channels like store
-  clearance.
+- **No time dimension.** Probability of sale has no explicit window, and holding costs beyond the flat storage charge are not modeled.
 - **Age bands are coarse.** Four fixed bands; no seasonality or style-specific decay.
 - **Transfers use average demand**, not a specific destination store's demand.
 - Donation tax benefits are excluded by design.
-- A category override with "any age" beats the generic aged-stock rows at every age. Band category overrides explicitly if they should decay with age (the department defaults do).
-- The price basis selector applies to sale price and fallback together.
-- Results tracking simulates outcomes until real ones are uploaded; the simulation is deliberately a little worse than the model.
-- Roles are views, not permissions (no logins); anyone can edit controls or approve.
-- Approvals and control changes are not audit-logged.
-- Store and warehouse capacity, labor limits and pallet minimums are not modeled.
+- Pilot history, carton issues, bids and buyer behavior are simulated. Nothing on screen is a realized result.
+- The role switcher simulates permissions; there are no logins, and workflow state lives in one browser.
+- Store and warehouse capacity, labor limits and lot minimums are not modeled.
+- No integration with store systems, warehouse systems or auction platforms; manifests and lists are CSV downloads.
 - Browser storage holds roughly 5 MB; very large uploads work but are not saved across reloads (the app warns).
 
 ## Next steps
 
-- Phase 2 screens and phase 3 export (see the status table).
+- Validate the round-trip cost parts and the starting-bid rule with practitioners (both are hypotheses).
+- Real outcomes upload for the leadership views, replacing the simulated pilot.

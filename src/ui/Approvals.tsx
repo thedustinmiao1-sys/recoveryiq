@@ -1,105 +1,101 @@
-import { useMemo, useState } from 'react';
+import { useState } from 'react';
 import { CHANNEL_SHORT } from '../engine/channels';
-import type { EngineSettings, InventoryRecord, RecordResult } from '../engine/types';
-import { BRAND_TIER_LABELS } from '../engine/types';
 import { categoryLabel } from '../data/synthetic';
-import { approvalState, shortReason, type ApprovalDecision, type Approvals as ApprovalMap, type ApprovalState } from '../state/daily';
+import { USER_BY_ID } from '../ops/model';
+import { sodBlock, type ApprovalRequest } from '../ops/state';
 import { Kpi } from './components';
+import { useWs } from './ctx';
 import { fmtInt, fmtMoney, fmtSignedMoney } from './format';
+import { ReadOnlyNote } from './ReadOnly';
 
-interface Props {
-  records: InventoryRecord[];
-  results: RecordResult[];
-  settings: EngineSettings;
-  approvals: ApprovalMap;
-  onDecide: (recordId: string, d: ApprovalDecision | null) => void;
-  onOpen: (id: string) => void;
-}
+const KIND: Record<ApprovalRequest['kind'], string> = { store_route: 'Store route change', send_back: 'Send-back to store', rule_change: 'Rule change' };
+type Tab = 'pending' | 'approved' | 'rejected';
 
-const TABS: { id: ApprovalState; label: string }[] = [
-  { id: 'pending', label: 'Waiting' },
-  { id: 'approved', label: 'Approved' },
-  { id: 'rejected', label: 'Rejected' },
-];
-
-export function Approvals({ records, results, settings, approvals, onDecide, onOpen }: Props) {
-  const [tab, setTab] = useState<ApprovalState>('pending');
-  const rows = useMemo(() => {
-    const out: { rec: InventoryRecord; res: RecordResult; state: ApprovalState }[] = [];
-    records.forEach((rec, i) => {
-      const state = approvalState(results[i], approvals);
-      if (state !== 'not_needed') out.push({ rec, res: results[i], state });
-    });
-    return out.sort((a, b) => (b.res.upliftCents ?? 0) - (a.res.upliftCents ?? 0));
-  }, [records, results, approvals]);
-
-  const count = (st: ApprovalState) => rows.filter((r) => r.state === st);
-  const pending = count('pending');
-  const atStake = pending.reduce((a, r) => a + (r.res.upliftCents ?? 0), 0);
-  const shown = count(tab);
+export function Approvals() {
+  const ws = useWs();
+  const { app } = ws;
+  const all = app.ops.approvals;
+  const [tab, setTab] = useState<Tab>('pending');
+  const shown = all.filter((a) => a.status === tab);
+  const pending = all.filter((a) => a.status === 'pending');
+  const sodBlocks = app.ops.audit.filter((e) => e.action === 'sod_blocked').length;
 
   return (
     <div className="stack">
       <section className="page-head">
         <div>
           <p className="eyebrow">Approvals</p>
-          <h1>{fmtInt(pending.length)} route changes waiting for you</h1>
+          <h1>{fmtInt(pending.length)} requests waiting for a decision</h1>
           <p className="lede">
-            Any recommendation that changes the route of a lot worth {fmtMoney(settings.approvalLotRetailCents)} or more at retail is held here.
-            Store and warehouse teams see it as on hold until you decide. Rejecting keeps today's route. Change the threshold in Controls.
+            High-value moves (lots worth {fmtMoney(app.settings.approvalLotRetailCents)}+ at retail) and rule changes need a second person.
+            Nobody can approve their own request: try approving a rule change you proposed as the Director.
           </p>
         </div>
       </section>
+      <ReadOnlyNote permission="approve" />
       <div className="kpis">
-        <Kpi label="Waiting" value={fmtInt(pending.length)} sub="Held in the daily views" />
-        <Kpi label="Added recovery waiting on a decision" value={fmtSignedMoney(atStake)} sub="Modeled, versus today's route" />
-        <Kpi label="Approved" value={fmtInt(count('approved').length)} sub="Released to stores and DCs" />
-        <Kpi label="Rejected" value={fmtInt(count('rejected').length)} sub="Stay on today's route" />
+        <Kpi label="Waiting" value={fmtInt(pending.length)} sub={<span className="money-good">{fmtSignedMoney(pending.reduce((a, r) => a + r.stakeCents, 0))} at stake</span>} />
+        <Kpi label="Approved" value={fmtInt(all.filter((a) => a.status === 'approved').length)} sub="Released to stores and DCs" />
+        <Kpi label="Rejected" value={fmtInt(all.filter((a) => a.status === 'rejected').length)} sub="Standard route kept" />
+        <Kpi label="Blocked by segregation of duties" value={fmtInt(sodBlocks)} sub="Attempts to approve your own request" />
       </div>
       <section className="card flush">
         <header className="card-head pad">
-          <div className="seg" role="tablist" aria-label="Approval status">
-            {TABS.map((t) => (
-              <button key={t.id} role="tab" aria-selected={tab === t.id} className={tab === t.id ? 'on' : ''} onClick={() => setTab(t.id)}>
-                {t.label} <span className="count">{fmtInt(count(t.id).length)}</span>
+          <div className="seg" role="tablist" aria-label="Status">
+            {(['pending', 'approved', 'rejected'] as Tab[]).map((t) => (
+              <button key={t} role="tab" aria-selected={tab === t} className={tab === t ? 'on' : ''} onClick={() => setTab(t)}>
+                {t === 'pending' ? 'Waiting' : t === 'approved' ? 'Approved' : 'Rejected'} <span className="count">{all.filter((a) => a.status === t).length}</span>
               </button>
             ))}
           </div>
         </header>
-        {shown.length === 0 ? <p className="empty">Nothing here.</p> : (
+        {shown.length === 0 ? (
+          <p className="empty">{all.length === 0 ? 'No requests yet. They appear when a store or DC moves a high-value lot, or the Director proposes a rule change.' : 'Nothing here.'}</p>
+        ) : (
           <div className="table-wrap">
             <table className="table">
-              <thead><tr><th>Lot</th><th>Where</th><th className="num">Lot retail</th><th>Route change</th><th className="num">Added</th><th>Why</th><th className="num">Decision</th></tr></thead>
-              <tbody>
-                {shown.map(({ rec, res, state }) => (
-                  <tr key={rec.recordId}>
-                    <td>
-                      <button className="btn link" onClick={() => onOpen(rec.recordId)}>{rec.productName}</button>
-                      <div className="muted small">{categoryLabel(rec.category)}{rec.brandTier ? ` · ${BRAND_TIER_LABELS[rec.brandTier]}` : ''} · {fmtInt(rec.quantity)} × {fmtMoney(rec.originalRetailCents)}</div>
-                    </td>
-                    <td><div className="mono">{rec.locationId}</div><div className="muted small">{rec.region}</div></td>
-                    <td className="num">{fmtMoney(rec.originalRetailCents * rec.quantity)}</td>
-                    <td>{rec.currentChannel ? CHANNEL_SHORT[rec.currentChannel] : 'Not recorded'} <span className="muted">→</span> <strong>{CHANNEL_SHORT[res.recommendedChannel!]}</strong></td>
-                    <td className="num money-good">{fmtSignedMoney(res.upliftCents)}</td>
-                    <td className="muted small reason">{shortReason(res)}</td>
-                    <td className="num">
-                      {state === 'pending' ? (
-                        <span className="row-actions">
-                          <button className="btn small primary" onClick={() => onDecide(rec.recordId, 'approved')}>Approve</button>
-                          <button className="btn small ghost" onClick={() => onDecide(rec.recordId, 'rejected')}>Reject</button>
-                        </span>
-                      ) : (
-                        <span className="row-actions"><span className={`badge ${state === 'approved' ? 'good' : 'neutral'}`}>{state === 'approved' ? 'Approved' : 'Rejected'}</span>
-                          <button className="btn link" onClick={() => onDecide(rec.recordId, null)}>Undo</button></span>
-                      )}
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
+              <thead><tr><th>Request</th><th>What</th><th className="num">Lot retail</th><th className="num">At stake</th><th>Requested by</th><th className="num">Decision</th></tr></thead>
+              <tbody>{shown.map((r) => <Row key={r.id} r={r} />)}</tbody>
             </table>
           </div>
         )}
       </section>
     </div>
+  );
+}
+
+function Row({ r }: { r: ApprovalRequest }) {
+  const ws = useWs();
+  const { app } = ws;
+  const i = ws.index.get(r.recordId);
+  const rec = i === undefined ? null : app.records[i];
+  const blocked = sodBlock(r, ws.user.id);
+  const decide = (d: 'approved' | 'rejected') => app.decide(r.id, d, ws.user.id);
+  return (
+    <tr>
+      <td><span className="mono">{r.id}</span><div className="muted small">{KIND[r.kind]}</div></td>
+      <td>
+        {r.kind === 'rule_change' ? <span>{r.summary}</span> : rec && (
+          <><button className="btn link" onClick={() => ws.open(rec.recordId)}>{rec.productName}</button>
+            <div className="muted small">{categoryLabel(rec.category)} · {rec.locationId} · to {CHANNEL_SHORT[r.channel]}</div></>
+        )}
+      </td>
+      <td className="num">{r.kind === 'rule_change' ? '—' : fmtMoney(r.lotRetailCents)}</td>
+      <td className="num money-good">{r.stakeCents ? fmtSignedMoney(r.stakeCents) : '—'}</td>
+      <td>{USER_BY_ID.get(r.requestedBy)?.name}<div className="muted small">{USER_BY_ID.get(r.requestedBy)?.title} · {new Date(r.at).toLocaleString()}</div></td>
+      <td className="num">
+        {r.status === 'pending' ? (
+          blocked && ws.allowed('approve') ? (
+            <span className="row-actions"><span className="badge warn" title={blocked}>Your request</span>
+              <button className="btn small ghost" onClick={() => decide('approved')}>Try to approve</button></span>
+          ) : (
+            <span className="row-actions">
+              <button className="btn small primary" disabled={!ws.allowed('approve')} onClick={() => decide('approved')}>Approve</button>
+              <button className="btn small ghost" disabled={!ws.allowed('approve')} onClick={() => decide('rejected')}>Reject</button>
+            </span>
+          )
+        ) : <span className="muted small">{r.status === 'approved' ? 'Approved' : 'Rejected'} by {USER_BY_ID.get(r.decidedBy ?? '')?.name}</span>}
+      </td>
+    </tr>
   );
 }

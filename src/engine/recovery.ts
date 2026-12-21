@@ -20,7 +20,7 @@ import type {
   RecordResult,
   ValueBasis,
 } from './types';
-import { AGE_BAND_LABELS, BRAND_TIER_LABELS, DEFAULT_SETTINGS, ageBandFor, isWarehouseLocation } from './types';
+import { AGE_BAND_LABELS, BRAND_TIER_LABELS, DEFAULT_SETTINGS, ageBandFor, isWarehouseLocation, toDcCostCents, toStoreCostCents } from './types';
 
 export type AssumptionIndex = Map<string, ChannelAssumption>;
 
@@ -85,8 +85,8 @@ export function networkFreightCents(
 ): number {
   const atWarehouse = isWarehouseLocation(record.locationId);
   const node = CHANNEL_NODE[channel];
-  if (!atWarehouse && node === 'warehouse') return record.freightToWarehouseCents ?? settings.storeToWarehouseCents;
-  if (atWarehouse && node === 'store') return record.freightToStoreCents ?? settings.warehouseToStoreCents;
+  if (!atWarehouse && node === 'warehouse') return toDcCostCents(settings, record.freightToWarehouseCents);
+  if (atWarehouse && node === 'store') return toStoreCostCents(settings, record.freightToStoreCents);
   return 0;
 }
 
@@ -227,7 +227,7 @@ export function evaluateRecord(
   const sendBack =
     best !== null && isWarehouseLocation(record.locationId) && CHANNEL_NODE[best.channelId] === 'store';
   const sendBackCostCents = sendBack
-    ? record.quantity * (settings.storeToWarehouseCents + settings.warehouseToStoreCents)
+    ? record.quantity * (toDcCostCents(settings, record.freightToWarehouseCents) + toStoreCostCents(settings, record.freightToStoreCents))
     : 0;
   if (sendBack) flags.push('send_back');
   if (
