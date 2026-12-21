@@ -133,7 +133,7 @@ export function compareOutcomes(records: InventoryRecord[], results: RecordResul
     for (const t of [g, ch]) {
       t.lots++;
       t.units += rec.quantity;
-      t.costCents += rec.quantity * rec.unitCostCents;
+      t.costCents += rec.quantity * rec.unitCostCents!; // comparable lots always have a cost
       t.modeledCents += ev?.netTotalCents ?? 0;
       t.realizedCents += o.netRecoveryCents;
       t.baselineCents += res.baselineTotalCents!;

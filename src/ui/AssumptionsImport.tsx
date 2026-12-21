@@ -1,4 +1,4 @@
-import { useMemo, useRef, useState } from 'react';
+import { useMemo, useRef, useState, type ReactNode } from 'react';
 import { CHANNEL_LABELS, CHANNEL_ORDER, CHANNEL_SHORT } from '../engine/channels';
 import { findAssumption, indexAssumptions } from '../engine/recovery';
 import type { AgeBand, ChannelAssumption, ChannelId, Condition, EngineSettings, ValueBasis } from '../engine/types';
@@ -9,13 +9,15 @@ import { parseInventoryCsv, recordsToCsv, type ValidationResult } from '../data/
 import type { AppState } from '../state/useAppState';
 import { downloadText, fmtInt } from './format';
 
-export function AssumptionsImport({ app }: { app: AppState }) {
+/** Data import, thresholds and the assumption table. Rendered inside Controls. */
+export function AssumptionsImport({ app, beforeEditor }: { app: AppState; beforeEditor?: ReactNode }) {
   return (
-    <div className="stack">
-      <ImportPanel app={app} />
+    <>
       <SettingsPanel app={app} />
+      {beforeEditor}
       <AssumptionEditor app={app} />
-    </div>
+      <ImportPanel app={app} />
+    </>
   );
 }
 
@@ -61,7 +63,36 @@ function ImportPanel({ app }: { app: AppState }) {
           <p>
             {fmtInt(report.totalRows)} rows read · <strong>{fmtInt(report.records.length)} valid</strong> ·{' '}
             <span className={report.errors.length ? 'text-critical' : undefined}>{fmtInt(report.errors.length)} problems</span>
+            {report.warnings.length > 0 && <> · {fmtInt(report.warnings.length)} imported with warnings</>}
           </p>
+          {report.warnings.length > 0 && (
+            <details className="report-more">
+              <summary>{fmtInt(report.warnings.length)} rows imported with a warning (they are flagged in every view)</summary>
+              <div className="table-wrap short">
+                <table className="table compact">
+                  <thead><tr><th className="num">Line</th><th>Record</th><th>Field</th><th>Warning</th></tr></thead>
+                  <tbody>
+                    {report.warnings.slice(0, 200).map((e, i) => (
+                      <tr key={i}><td className="num">{e.line || '—'}</td><td className="mono">{e.recordId ?? '—'}</td><td className="mono">{e.field ?? '—'}</td><td>{e.message}</td></tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            </details>
+          )}
+          {report.vendorMerges.length > 0 && (
+            <details className="report-more">
+              <summary>{fmtInt(report.vendorMerges.length)} vendor names cleaned up so the same vendor is counted once</summary>
+              <div className="table-wrap short">
+                <table className="table compact">
+                  <thead><tr><th>Vendor</th><th>Spellings found in the file</th></tr></thead>
+                  <tbody>
+                    {report.vendorMerges.map((m) => <tr key={m.vendor}><td className="strong">{m.vendor}</td><td className="muted">{m.variants.join(' · ')}</td></tr>)}
+                  </tbody>
+                </table>
+              </div>
+            </details>
+          )}
           {report.errors.length > 0 && (
             <div className="table-wrap short">
               <table className="table compact">
@@ -93,9 +124,12 @@ function ImportPanel({ app }: { app: AppState }) {
 
 /* ---------- Settings ---------- */
 
-const SETTING_FIELDS: { key: keyof EngineSettings; label: string; help: string }[] = [
+type NumericSettingKey = { [K in keyof EngineSettings]: EngineSettings[K] extends number ? K : never }[keyof EngineSettings];
+
+const SETTING_FIELDS: { key: NumericSettingKey; label: string; help: string }[] = [
   { key: 'highValueRetailCents', label: 'High-value threshold, retail per unit ($)', help: 'Items at or above this are flagged when headed to a flat pallet.' },
   { key: 'materialUpliftThresholdCents', label: 'Material uplift per lot ($)', help: 'Lots whose recommendation beats today by at least this are flagged.' },
+  { key: 'approvalLotRetailCents', label: 'Approval needed above, lot retail ($)', help: 'Changing the route of a lot worth this much at retail needs a VP approval.' },
   { key: 'storeToWarehouseCents', label: 'Store → warehouse freight per unit ($)', help: 'Charged when a store lot goes to a warehouse channel.' },
   { key: 'warehouseToStoreCents', label: 'Warehouse → store freight per unit ($)', help: 'Charged when a warehouse lot goes back to a store.' },
 ];
@@ -121,7 +155,7 @@ function SettingsPanel({ app }: { app: AppState }) {
   return (
     <section className="card">
       <header className="card-head">
-        <div><h3>Network and thresholds</h3><p className="muted small">Apply to every screen immediately. In a production version, managers would own these.</p></div>
+        <div><h3>Thresholds and freight</h3><p className="muted small">Apply to every screen as soon as you leave the field.</p></div>
         <button className="btn ghost" onClick={() => app.resetAssumptions()}>Reset all assumptions and settings</button>
       </header>
       <div className="settings-grid">

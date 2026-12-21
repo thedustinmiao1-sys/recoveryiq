@@ -9,13 +9,14 @@ describe('synthetic dataset', () => {
   const records = generateSyntheticInventory();
   const results = runEngine(records, defaultAssumptions());
 
-  it('is deterministic, about 100k units in 14,000 unique lots', () => {
-    expect(records).toHaveLength(14000);
+  it('is deterministic: 24,000 unique lots over 8 weeks, about 100k units a month', () => {
+    expect(records).toHaveLength(24000);
     const units = records.reduce((a, r) => a + r.quantity, 0);
-    expect(units).toBeGreaterThan(90_000);
-    expect(units).toBeLessThan(110_000);
+    const perMonth = (units / 56) * 30;
+    expect(perMonth).toBeGreaterThan(90_000);
+    expect(perMonth).toBeLessThan(110_000);
     expect(generateSyntheticInventory()).toEqual(records);
-    expect(new Set(records.map((r) => r.recordId)).size).toBe(14000);
+    expect(new Set(records.map((r) => r.recordId)).size).toBe(24000);
   });
 
   it('passes the same validation as an uploaded CSV', () => {
@@ -37,7 +38,9 @@ describe('synthetic dataset', () => {
     expect(s.flagCounts.material_uplift).toBeGreaterThan(0);
     expect(s.flagCounts.send_back).toBeGreaterThan(0);
     expect(s.flagCounts.high_value_in_flat_pallet).toBeGreaterThan(0);
-    expect(s.comparableCount + s.excludedCount).toBe(14000);
+    expect(s.flagCounts.missing_cost).toBeGreaterThan(0);
+    expect(s.flagCounts.needs_approval).toBeGreaterThan(0);
+    expect(s.comparableCount + s.excludedCount).toBe(24000);
   });
 
   it('uses every channel: each one wins for some lots', () => {

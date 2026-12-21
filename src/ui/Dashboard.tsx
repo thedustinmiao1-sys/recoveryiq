@@ -143,4 +143,6 @@ const FLAG_HELP: Record<FlagCode, (s: EngineSettings) => string> = {
   invalid_baseline: () => "Today's route is missing, not allowed or cannot be valued. Excluded from uplift.",
   no_eligible_channel: () => 'No channel is both allowed and eligible. Needs a person to decide.',
   missing_assumptions: () => 'An allowed channel has no assumption row for this category, condition and age.',
+  missing_cost: () => 'Unit cost is blank in the source file. Cost-based channels cannot be valued and the lot is excluded from uplift.',
+  needs_approval: (s) => `Recommendation changes the route of a lot worth ${fmtMoney(s.approvalLotRetailCents)} or more at retail. A VP signs off first.`,
 };

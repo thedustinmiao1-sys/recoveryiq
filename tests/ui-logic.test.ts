@@ -25,10 +25,10 @@ describe('filters', () => {
   });
 
   it('combines filters and keeps records aligned with results', () => {
-    const f = applyFilters(records, results, { ...EMPTY_FILTERS, category: 'premium_footwear', condition: 'new', ageBand: '366_plus' });
+    const f = applyFilters(records, results, { ...EMPTY_FILTERS, category: 'womens_shoes', condition: 'new', ageBand: '366_plus' });
     expect(f.records.length).toBeGreaterThan(0);
     f.records.forEach((r, i) => {
-      expect(r.category).toBe('premium_footwear');
+      expect(r.category).toBe('womens_shoes');
       expect(r.ageDays).toBeGreaterThan(365);
       expect(f.results[i].recordId).toBe(r.recordId);
     });

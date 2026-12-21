@@ -38,7 +38,7 @@ export function matches(rec: InventoryRecord, res: RecordResult, f: Filters): bo
   if (f.exception !== 'all' && f.exception !== 'any_flag' && f.exception !== 'no_flag' && !res.flags.includes(f.exception)) return false;
   const q = f.search.trim().toLowerCase();
   if (q) {
-    const hay = `${rec.recordId} ${rec.sku} ${rec.productName} ${rec.locationId}`.toLowerCase();
+    const hay = `${rec.recordId} ${rec.sku} ${rec.productName} ${rec.locationId} ${rec.vendor ?? ''} ${rec.className ?? ''} ${rec.region ?? ''} ${rec.originStore ?? ''}`.toLowerCase();
     if (!hay.includes(q)) return false;
   }
   return true;

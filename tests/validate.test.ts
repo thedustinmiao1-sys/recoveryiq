@@ -39,11 +39,12 @@ describe('parseInventoryCsv', () => {
     expect(errors.every((e) => e.line === 2 && e.recordId === 'R-2')).toBe(true);
   });
 
-  it('never coerces missing values to zero', () => {
+  it('never coerces a missing cost to zero: imports it as unknown with a warning', () => {
     const missing = 'R-3,FTW-3,Runner,footwear,STR-001,10,,300,120,new,liquidation,liquidation,,';
-    const { records, errors } = parseInventoryCsv(csv(missing));
-    expect(records).toHaveLength(0);
-    expect(errors[0]).toMatchObject({ field: 'unit_cost' });
+    const { records, errors, warnings } = parseInventoryCsv(csv(missing));
+    expect(errors).toEqual([]);
+    expect(records[0].unitCostCents).toBeNull();
+    expect(warnings[0]).toMatchObject({ field: 'unit_cost', recordId: 'R-3' });
   });
 
   it('accepts a blank current channel (flagged later as an invalid baseline)', () => {

@@ -20,7 +20,7 @@ const sortValue = (k: SortKey, rec: InventoryRecord, res: RecordResult): number 
     case 'recordId': return rec.recordId;
     case 'category': return rec.category;
     case 'quantity': return rec.quantity;
-    case 'cost': return rec.quantity * rec.unitCostCents;
+    case 'cost': return rec.unitCostCents === null ? -1 : rec.quantity * rec.unitCostCents;
     case 'ageDays': return rec.ageDays;
     case 'baseline': return res.baselineTotalCents ?? Number.NEGATIVE_INFINITY;
     case 'optimized': return res.optimizedTotalCents ?? Number.NEGATIVE_INFINITY;
@@ -114,7 +114,7 @@ export function InventoryExplorer({ records, results, onOpen }: Props) {
                       <td>{categoryLabel(rec.category)}</td>
                       <td className="mono">{rec.locationId}</td>
                       <td className="num">{fmtInt(rec.quantity)}</td>
-                      <td className="num">{fmtMoney(rec.quantity * rec.unitCostCents)}</td>
+                      <td className="num">{fmtMoney(rec.unitCostCents === null ? null : rec.quantity * rec.unitCostCents)}</td>
                       <td className="num">{fmtInt(rec.ageDays)}</td>
                       <td>{rec.condition.replace('_', ' ')}</td>
                       <td>{rec.currentChannel ? CHANNEL_SHORT[rec.currentChannel] : <span className="muted">Not recorded</span>}</td>

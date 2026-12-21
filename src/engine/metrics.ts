@@ -7,8 +7,10 @@ import type { ChannelId, FlagCode, InventoryRecord, RecordResult } from './types
 export interface Summary {
   recordCount: number;
   unitCount: number;
-  /** Acquisition cost of every row in scope. */
+  /** Acquisition cost of every row in scope with a known cost. */
   totalInventoryCostCents: number;
+  /** Lots whose cost is missing (excluded from cost totals and rates). */
+  missingCostCount: number;
   /** Rows with a valid baseline and a recommendation: the only rows used for uplift. */
   comparableCount: number;
   comparableCostCents: number;
@@ -54,6 +56,8 @@ const emptyFlags = (): Record<FlagCode, number> => ({
   material_uplift: 0,
   high_value_in_flat_pallet: 0,
   send_back: 0,
+  missing_cost: 0,
+  needs_approval: 0,
 });
 
 /** Results must be aligned with records (same order, same length). */
@@ -63,6 +67,7 @@ export function summarize(records: InventoryRecord[], results: RecordResult[]): 
     recordCount: records.length,
     unitCount: 0,
     totalInventoryCostCents: 0,
+    missingCostCount: 0,
     comparableCount: 0,
     comparableCostCents: 0,
     excludedCount: 0,
@@ -85,8 +90,9 @@ export function summarize(records: InventoryRecord[], results: RecordResult[]): 
   };
   records.forEach((rec, i) => {
     const res = results[i];
-    const cost = rec.unitCostCents * rec.quantity;
+    const cost = (rec.unitCostCents ?? 0) * rec.quantity; // missing cost: lot is never comparable, see flags
     s.unitCount += rec.quantity;
+    if (rec.unitCostCents === null) s.missingCostCount++;
     s.totalInventoryCostCents += cost;
     for (const f of res.flags) s.flagCounts[f]++;
     if (res.flags.length > 0) {
@@ -136,7 +142,7 @@ export function breakdown(
     if (!res.comparable) return;
     g.recordCount++;
     g.unitCount += rec.quantity;
-    g.costCents += rec.unitCostCents * rec.quantity;
+    g.costCents += rec.unitCostCents! * rec.quantity; // comparable rows always have a cost
     g.baselineNetCents += res.baselineTotalCents!;
     g.optimizedNetCents += res.optimizedTotalCents!;
     g.incrementalCents = g.optimizedNetCents - g.baselineNetCents;
@@ -148,4 +154,5 @@ export const byCategory = (rec: InventoryRecord) => rec.category;
 export const byRecommendedChannel = (_: InventoryRecord, res: RecordResult) => res.recommendedChannel as ChannelId;
 export const byCurrentChannel = (rec: InventoryRecord) => rec.currentChannel ?? 'none';
 export const byRegion = (rec: InventoryRecord) => rec.region ?? 'Unassigned';
+export const byBrandTier = (rec: InventoryRecord) => rec.brandTier ?? 'unknown';
 export const byWarehouse = (rec: InventoryRecord) => rec.homeWarehouse ?? 'Unassigned';

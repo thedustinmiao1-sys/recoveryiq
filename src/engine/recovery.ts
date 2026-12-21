@@ -20,7 +20,7 @@ import type {
   RecordResult,
   ValueBasis,
 } from './types';
-import { AGE_BAND_LABELS, DEFAULT_SETTINGS, ageBandFor, isWarehouseLocation } from './types';
+import { AGE_BAND_LABELS, BRAND_TIER_LABELS, DEFAULT_SETTINGS, ageBandFor, isWarehouseLocation } from './types';
 
 export type AssumptionIndex = Map<string, ChannelAssumption>;
 
@@ -55,18 +55,21 @@ export function findAssumption(
 export const describeAssumption = (a: ChannelAssumption) =>
   `${a.category === '*' ? 'all categories' : a.category} / ${a.condition} / ${AGE_BAND_LABELS[a.ageBand]}`;
 
+/** Resolves a price-like value to cents per unit. NaN when it needs a cost the lot lacks. */
 export function resolveValue(
   value: number,
   basis: ValueBasis,
-  record: Pick<InventoryRecord, 'originalRetailCents' | 'unitCostCents'>,
+  record: Pick<InventoryRecord, 'originalRetailCents' | 'unitCostCents' | 'currentTicketCents'>,
 ): number {
   switch (basis) {
     case 'fixed':
       return value;
     case 'pct_retail':
       return value * record.originalRetailCents;
+    case 'pct_ticket':
+      return value * (record.currentTicketCents ?? record.originalRetailCents);
     case 'pct_cost':
-      return value * record.unitCostCents;
+      return record.unitCostCents === null ? NaN : value * record.unitCostCents;
   }
 }
 
@@ -76,14 +79,14 @@ export function resolveValue(
  * channels; warehouse lots pay to go back to a store for store channels.
  */
 export function networkFreightCents(
-  record: Pick<InventoryRecord, 'locationId'>,
+  record: Pick<InventoryRecord, 'locationId' | 'freightToWarehouseCents' | 'freightToStoreCents'>,
   channel: ChannelId,
   settings: EngineSettings,
 ): number {
   const atWarehouse = isWarehouseLocation(record.locationId);
   const node = CHANNEL_NODE[channel];
-  if (!atWarehouse && node === 'warehouse') return settings.storeToWarehouseCents;
-  if (atWarehouse && node === 'store') return settings.warehouseToStoreCents;
+  if (!atWarehouse && node === 'warehouse') return record.freightToWarehouseCents ?? settings.storeToWarehouseCents;
+  if (atWarehouse && node === 'store') return record.freightToStoreCents ?? settings.warehouseToStoreCents;
   return 0;
 }
 
@@ -118,7 +121,10 @@ export function evaluateChannel(
   settings: EngineSettings = DEFAULT_SETTINGS,
 ): ChannelEvaluation {
   const assumption = findAssumption(index, record, channel);
-  const econ = assumption ? computeEconomics(assumption, record, settings) : undefined;
+  const raw = assumption ? computeEconomics(assumption, record, settings) : undefined;
+  // A value that needs a missing cost is unknown, never zero.
+  const missingData = raw !== undefined && !Number.isFinite(raw.netPerUnitCents);
+  const econ = missingData ? undefined : raw;
   const base = {
     channelId: channel,
     ...(assumption ? { assumptionSource: describeAssumption(assumption) } : {}),
@@ -131,11 +137,17 @@ export function evaluateChannel(
   if (isBlockedByCondition(record.condition, channel)) {
     return { ...base, status: 'condition_rule', reason: `Goods in "${record.condition}" condition cannot go to ${CHANNEL_LABELS[channel]}.` };
   }
+  if (record.brandTier && settings.tierPolicy[record.brandTier]?.includes(channel)) {
+    return { ...base, status: 'policy', reason: `Channel rule: ${BRAND_TIER_LABELS[record.brandTier]} goods may not go to ${CHANNEL_LABELS[channel]}.` };
+  }
   if (!assumption) {
     return { ...base, status: 'missing_assumption', reason: `No channel assumption for ${record.category} / ${record.condition} / ${AGE_BAND_LABELS[ageBandFor(record.ageDays)]}.` };
   }
   if (!assumption.eligible) {
     return { ...base, status: 'assumption_ineligible', reason: `Assumptions mark this channel ineligible (${describeAssumption(assumption)}).` };
+  }
+  if (missingData) {
+    return { ...base, status: 'missing_data', reason: 'Valued as a share of unit cost, which is missing for this lot.' };
   }
   return { ...base, status: 'eligible', reason: 'Eligible.' };
 }
@@ -154,6 +166,10 @@ function baselineStatusFor(record: InventoryRecord, evals: ChannelEvaluation[]):
       return 'current_ineligible';
     case 'missing_assumption':
       return 'current_missing_assumption';
+    case 'policy':
+      return 'current_policy';
+    case 'missing_data':
+      return 'current_missing_data';
   }
 }
 
@@ -163,6 +179,8 @@ const BASELINE_TEXT: Record<Exclude<BaselineStatus, 'valid'>, string> = {
   current_condition_rule: 'Current routing breaks a condition rule.',
   current_ineligible: 'Current routing uses a channel the assumptions mark ineligible.',
   current_missing_assumption: 'No assumptions exist for the current channel, so the baseline cannot be valued.',
+  current_policy: 'Current routing breaks a channel rule for this brand tier.',
+  current_missing_data: 'The current channel cannot be valued without the missing unit cost.',
 };
 
 export function evaluateRecord(
@@ -195,7 +213,9 @@ export function evaluateRecord(
   if (!best) flags.push('no_eligible_channel');
   if (evaluations.some((e) => e.status === 'missing_assumption')) flags.push('missing_assumptions');
 
-  const comparable = baselineTotalCents !== null && optimizedTotalCents !== null;
+  // Rates and uplift need a known cost, so a lot with a missing cost is never comparable.
+  if (record.unitCostCents === null) flags.push('missing_cost');
+  const comparable = baselineTotalCents !== null && optimizedTotalCents !== null && record.unitCostCents !== null;
   const upliftCents = comparable ? optimizedTotalCents! - baselineTotalCents! : null;
   if (upliftCents !== null && upliftCents >= settings.materialUpliftThresholdCents) {
     flags.push('material_uplift');
@@ -210,6 +230,13 @@ export function evaluateRecord(
     ? record.quantity * (settings.storeToWarehouseCents + settings.warehouseToStoreCents)
     : 0;
   if (sendBack) flags.push('send_back');
+  if (
+    best !== null &&
+    best.channelId !== record.currentChannel &&
+    record.quantity * record.originalRetailCents >= settings.approvalLotRetailCents
+  ) {
+    flags.push('needs_approval');
+  }
 
   return {
     recordId: record.recordId,

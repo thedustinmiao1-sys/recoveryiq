@@ -38,6 +38,15 @@ export function ageBandFor(ageDays: number): AgeBand {
   return '366_plus';
 }
 
+export const BRAND_TIERS = ['private_label', 'national', 'premium', 'luxury'] as const;
+export type BrandTier = (typeof BRAND_TIERS)[number];
+export const BRAND_TIER_LABELS: Record<BrandTier, string> = {
+  private_label: 'Private label',
+  national: 'National brand',
+  premium: 'Premium',
+  luxury: 'Luxury',
+};
+
 /** One row per SKU / location / lot. */
 export interface InventoryRecord {
   recordId: string;
@@ -46,7 +55,8 @@ export interface InventoryRecord {
   category: string;
   locationId: string;
   quantity: number; // positive integer
-  unitCostCents: number; // acquisition cost
+  /** Acquisition cost. null = missing in the source data: the lot is flagged and left out of rates. */
+  unitCostCents: number | null;
   originalRetailCents: number;
   ageDays: number;
   condition: Condition;
@@ -59,6 +69,26 @@ export interface InventoryRecord {
   region?: string;
   /** Warehouse that serves this store (or the warehouse itself for warehouse lots). */
   homeWarehouse?: string;
+  // --- Optional merchandise detail (department-store data) ---
+  className?: string;
+  brandTier?: BrandTier;
+  /** Vendor name after cleanup (see normalizeVendor). */
+  vendor?: string;
+  /** Vendor name exactly as it arrived, when it differed from the cleaned name. */
+  vendorRaw?: string;
+  size?: string;
+  color?: string;
+  season?: string;
+  /** Current ticket price after markdowns. Falls back to original retail when missing. */
+  currentTicketCents?: number;
+  markdownCount?: number;
+  /** Per-unit freight for this lot; overrides the network defaults in settings. */
+  freightToWarehouseCents?: number;
+  freightToStoreCents?: number;
+  /** Date the lot was identified as excess (store) or received (warehouse), YYYY-MM-DD. */
+  identifiedDate?: string;
+  /** Store the goods came from, for warehouse lots. */
+  originStore?: string;
 }
 
 /** Lots whose location_id starts with "DC-" sit in a warehouse; everything else is a store. */
@@ -69,8 +99,10 @@ export const isWarehouseLocation = (locationId: string) => /^dc-/i.test(location
  *  - fixed:        cents per unit (the brief's default)
  *  - pct_retail:   fraction of the record's original retail price (0.35 = 35%)
  *  - pct_cost:     fraction of the record's unit cost (useful for vendor credits)
+ *  - pct_ticket:   fraction of the current ticket price after markdowns
+ *                  (falls back to original retail when the ticket is unknown)
  */
-export type ValueBasis = 'fixed' | 'pct_retail' | 'pct_cost';
+export type ValueBasis = 'fixed' | 'pct_retail' | 'pct_cost' | 'pct_ticket';
 
 /**
  * Channel economics for a category x condition x age band x channel.
@@ -101,7 +133,9 @@ export type ChannelStatus =
   | 'not_allowed' // record's allowed_channels prohibits it
   | 'condition_rule' // hard condition rule (e.g. unsellable goods cannot be resold)
   | 'assumption_ineligible' // assumption table marks it ineligible
-  | 'missing_assumption'; // no assumption row found
+  | 'missing_assumption' // no assumption row found
+  | 'policy' // a channel rule for the brand tier forbids it
+  | 'missing_data'; // the value depends on data the lot lacks (e.g. a credit based on a missing cost)
 
 export interface ChannelEvaluation {
   channelId: ChannelId;
@@ -132,7 +166,9 @@ export type BaselineStatus =
   | 'current_not_allowed'
   | 'current_condition_rule'
   | 'current_ineligible'
-  | 'current_missing_assumption';
+  | 'current_missing_assumption'
+  | 'current_policy'
+  | 'current_missing_data';
 
 export type FlagCode =
   | 'invalid_baseline'
@@ -142,7 +178,11 @@ export type FlagCode =
   /** Retail at or above the high-value threshold, currently headed to a flat (unmanifested) pallet. */
   | 'high_value_in_flat_pallet'
   /** Warehouse lot that the engine would send back to a store: it should never have shipped. */
-  | 'send_back';
+  | 'send_back'
+  /** Unit cost missing in the source data: excluded from recovery rates and uplift. */
+  | 'missing_cost'
+  /** Big enough that a VP must approve the move before anyone acts on it. */
+  | 'needs_approval';
 
 export interface RecordResult {
   recordId: string;
@@ -170,6 +210,10 @@ export interface EngineSettings {
   storeToWarehouseCents: number;
   /** Per-unit freight, pick and handling to send goods from a warehouse back to a store. */
   warehouseToStoreCents: number;
+  /** Channels each brand tier may never use (brand protection, licensing). */
+  tierPolicy: Record<BrandTier, ChannelId[]>;
+  /** A changed recommendation on a lot worth at least this much at original retail needs VP approval. */
+  approvalLotRetailCents: number;
 }
 
 export const DEFAULT_SETTINGS: EngineSettings = {
@@ -177,4 +221,11 @@ export const DEFAULT_SETTINGS: EngineSettings = {
   highValueRetailCents: 25_000,
   storeToWarehouseCents: 250,
   warehouseToStoreCents: 450,
+  tierPolicy: {
+    private_label: [],
+    national: [],
+    premium: ['liquidation'],
+    luxury: ['liquidation', 'donation'],
+  },
+  approvalLotRetailCents: 1_000_000,
 };
