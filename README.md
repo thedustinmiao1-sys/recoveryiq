@@ -81,8 +81,12 @@ Optional: `current_destination, notes`.
 
 ## Channel assumptions
 
-Keyed by category × condition × channel. A category of `*` is the default for
-any category without its own row. Each row holds eligibility, probability of
+Keyed by category × condition × age band × channel. Age bands are 0–90,
+91–180, 181–365 and 366+ days. `*` in category or age band means "any".
+The most specific row wins, in this order: category and band, then category
+for any age, then all categories for that band, then the all-category default.
+Category beats age band so that category rules (such as e-waste rules for
+electronics) are never overridden by a generic aged-stock row. Each row holds eligibility, probability of
 sale, sale price, fallback value and four per-unit costs.
 
 Sale price and fallback value can be expressed three ways:
@@ -98,7 +102,9 @@ per category cannot describe a $30 and a $300 item in the same category.
 3. `allowed_channels` must list at least one valid channel.
 4. Material uplift threshold defaults to $100 per lot.
 5. Default channel economics are invented placeholders tuned to produce a
-   plausible synthetic picture (about 16% baseline vs 24% optimized recovery).
+   plausible synthetic picture (about 14% baseline vs 20% optimized recovery,
+   about $54k modeled uplift on about $1.0M at cost). Aged stock gets lower
+   clearance and transfer odds and prices.
    They are not market data.
 6. The synthetic "current routing" is a simple static rule (age and condition
    based) standing in for how goods are routed today.
@@ -108,12 +114,10 @@ per category cannot describe a $30 and a $300 item in the same category.
 - **No time dimension.** Probability of sale has no explicit window, and holding
   or carrying costs are not modeled. This favors slower channels like store
   clearance.
-- **Age does not affect the economics.** Assumptions are not banded by age, so a
-  400-day-old item gets the same clearance odds as a 30-day-old one.
+- **Age bands are coarse.** Four fixed bands; no seasonality or style-specific decay.
 - **Transfers use average demand**, not a specific destination store's demand.
 - Donation tax benefits are excluded by design.
 
 ## Next steps
 
 - Phase 2 screens and phase 3 export (see the status table).
-- Decide whether to add age bands to the assumptions (recommended before demos).

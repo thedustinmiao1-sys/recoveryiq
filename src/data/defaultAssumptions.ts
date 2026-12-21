@@ -3,7 +3,7 @@
  * NOT market data. Prices are mostly expressed as a share of original retail
  * so one row works for a $30 item and a $300 item in the same category.
  */
-import type { ChannelAssumption, ChannelId, Condition, ValueBasis } from '../engine/types';
+import type { AgeBand, ChannelAssumption, ChannelId, Condition, ValueBasis } from '../engine/types';
 
 type Row = [
   channel: ChannelId,
@@ -78,9 +78,30 @@ const OVERRIDES: [string, Condition, Row][] = [
   ['footwear', 'new', ['off_price', true, 1, 0.2, 'pct_retail', 0, 'fixed', 150, 100, 0, 0]],
 ];
 
-const toAssumption = (category: string, condition: Condition, r: Row): ChannelAssumption => ({
+// Aged-stock rows (all categories): the longer goods sit, the lower the odds
+// and price of selling at full-price-adjacent channels. Band '*' rows above
+// apply to 0–90 days and anything not overridden here.
+const AGED: [Condition, AgeBand, Row][] = [
+  ['new', '91_180', ['store_clearance', true, 0.5, 0.32, 'pct_retail', 0.06, 'pct_retail', 0, 150, 100, 300]],
+  ['new', '91_180', ['transfer', true, 0.4, 0.36, 'pct_retail', 0.06, 'pct_retail', 900, 300, 100, 300]],
+  ['new', '181_365', ['store_clearance', true, 0.35, 0.25, 'pct_retail', 0.06, 'pct_retail', 0, 150, 100, 300]],
+  ['new', '181_365', ['transfer', true, 0.3, 0.28, 'pct_retail', 0.06, 'pct_retail', 900, 300, 100, 300]],
+  ['new', '181_365', ['off_price', true, 1, 0.12, 'pct_retail', 0, 'fixed', 150, 100, 0, 0]],
+  ['new', '366_plus', ['store_clearance', true, 0.2, 0.18, 'pct_retail', 0.06, 'pct_retail', 0, 150, 100, 300]],
+  ['new', '366_plus', ['transfer', true, 0.15, 0.2, 'pct_retail', 0.06, 'pct_retail', 900, 300, 100, 300]],
+  ['new', '366_plus', ['off_price', true, 1, 0.1, 'pct_retail', 0, 'fixed', 150, 100, 0, 0]],
+  ['new', '366_plus', ['liquidation', true, 1, 0.06, 'pct_retail', 0, 'fixed', 100, 50, 0, 0]],
+  ['open_box', '181_365', ['store_clearance', true, 0.25, 0.18, 'pct_retail', 0.05, 'pct_retail', 0, 200, 100, 300]],
+  ['open_box', '181_365', ['transfer', true, 0.2, 0.22, 'pct_retail', 0.05, 'pct_retail', 900, 300, 100, 300]],
+  ['open_box', '366_plus', ['store_clearance', true, 0.15, 0.15, 'pct_retail', 0.04, 'pct_retail', 0, 200, 100, 300]],
+  ['open_box', '366_plus', ['transfer', false, 0, 0, 'fixed', 0, 'fixed', 900, 300, 100, 300]],
+  ['open_box', '366_plus', ['liquidation', true, 1, 0.05, 'pct_retail', 0, 'fixed', 100, 50, 0, 0]],
+];
+
+const toAssumption = (category: string, condition: Condition, r: Row, ageBand: AgeBand | '*' = '*'): ChannelAssumption => ({
   category,
   condition,
+  ageBand,
   channelId: r[0],
   eligible: r[1],
   probabilityOfSale: r[2],
@@ -99,6 +120,7 @@ export function defaultAssumptions(): ChannelAssumption[] {
   for (const [cond, rows] of Object.entries(DEFAULTS) as [Condition, Row[]][]) {
     for (const r of rows) out.push(toAssumption('*', cond, r));
   }
+  for (const [cond, band, r] of AGED) out.push(toAssumption('*', cond, r, band));
   for (const [cat, cond, r] of OVERRIDES) out.push(toAssumption(cat, cond, r));
   return out;
 }

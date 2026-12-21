@@ -19,6 +19,25 @@ export type ChannelId = (typeof CHANNEL_IDS)[number];
 export const CONDITIONS = ['new', 'open_box', 'damaged', 'unsellable'] as const;
 export type Condition = (typeof CONDITIONS)[number];
 
+/** Age bands used to vary channel economics by how long stock has been held. */
+export const AGE_BANDS = ['0_90', '91_180', '181_365', '366_plus'] as const;
+export type AgeBand = (typeof AGE_BANDS)[number];
+
+export const AGE_BAND_LABELS: Record<AgeBand | '*', string> = {
+  '0_90': '0–90 days',
+  '91_180': '91–180 days',
+  '181_365': '181–365 days',
+  '366_plus': '366+ days',
+  '*': 'any age',
+};
+
+export function ageBandFor(ageDays: number): AgeBand {
+  if (ageDays <= 90) return '0_90';
+  if (ageDays <= 180) return '91_180';
+  if (ageDays <= 365) return '181_365';
+  return '366_plus';
+}
+
 /** One row per SKU / location / lot. */
 export interface InventoryRecord {
   recordId: string;
@@ -47,12 +66,16 @@ export interface InventoryRecord {
 export type ValueBasis = 'fixed' | 'pct_retail' | 'pct_cost';
 
 /**
- * Channel economics for a category x condition x channel.
- * category '*' is a default that applies when no category-specific row exists.
+ * Channel economics for a category x condition x age band x channel.
+ * '*' in category or ageBand is a default. Lookup precedence, most specific first:
+ *   (category, band) -> (category, *) -> (*, band) -> (*, *)
+ * Category beats age band, so category rules (e.g. e-waste) are never
+ * overridden by a generic aged-stock row.
  */
 export interface ChannelAssumption {
   category: string; // or '*'
   condition: Condition;
+  ageBand: AgeBand | '*';
   channelId: ChannelId;
   eligible: boolean;
   probabilityOfSale: number; // 0..1, within the channel's selling window
@@ -77,6 +100,8 @@ export interface ChannelEvaluation {
   channelId: ChannelId;
   status: ChannelStatus;
   reason: string;
+  /** Which assumption row was used, e.g. "footwear / new / 181–365 days". */
+  assumptionSource?: string;
   /** Only present when an assumption was found (even if ineligible), for transparency. */
   components?: {
     probabilityOfSale: number;

@@ -20,30 +20,40 @@ import type {
   RecordResult,
   ValueBasis,
 } from './types';
-import { DEFAULT_SETTINGS } from './types';
+import { AGE_BAND_LABELS, DEFAULT_SETTINGS, ageBandFor } from './types';
 
 export type AssumptionIndex = Map<string, ChannelAssumption>;
 
-const key = (category: string, condition: string, channel: string) =>
-  `${category.toLowerCase()}|${condition}|${channel}`;
+const key = (category: string, condition: string, band: string, channel: string) =>
+  `${category.toLowerCase()}|${condition}|${band}|${channel}`;
 
 export function indexAssumptions(assumptions: ChannelAssumption[]): AssumptionIndex {
   const index: AssumptionIndex = new Map();
-  for (const a of assumptions) index.set(key(a.category, a.condition, a.channelId), a);
+  for (const a of assumptions) index.set(key(a.category, a.condition, a.ageBand, a.channelId), a);
   return index;
 }
 
-/** Category-specific row wins; otherwise the '*' default; otherwise undefined. */
+/**
+ * Most specific row wins: (category, band) -> (category, *) -> (*, band) -> (*, *).
+ * Returns undefined when nothing matches (a missing assumption, never a zero).
+ */
 export function findAssumption(
   index: AssumptionIndex,
-  record: Pick<InventoryRecord, 'category' | 'condition'>,
+  record: Pick<InventoryRecord, 'category' | 'condition' | 'ageDays'>,
   channel: ChannelId,
 ): ChannelAssumption | undefined {
+  const band = ageBandFor(record.ageDays);
+  const c = record.condition;
   return (
-    index.get(key(record.category, record.condition, channel)) ??
-    index.get(key('*', record.condition, channel))
+    index.get(key(record.category, c, band, channel)) ??
+    index.get(key(record.category, c, '*', channel)) ??
+    index.get(key('*', c, band, channel)) ??
+    index.get(key('*', c, '*', channel))
   );
 }
+
+export const describeAssumption = (a: ChannelAssumption) =>
+  `${a.category === '*' ? 'all categories' : a.category} / ${a.condition} / ${AGE_BAND_LABELS[a.ageBand]}`;
 
 export function resolveValue(
   value: number,
@@ -88,7 +98,11 @@ export function evaluateChannel(
 ): ChannelEvaluation {
   const assumption = findAssumption(index, record, channel);
   const econ = assumption ? computeEconomics(assumption, record) : undefined;
-  const base = { channelId: channel, ...(econ ?? {}) };
+  const base = {
+    channelId: channel,
+    ...(assumption ? { assumptionSource: describeAssumption(assumption) } : {}),
+    ...(econ ?? {}),
+  };
 
   if (!record.allowedChannels.includes(channel)) {
     return { ...base, status: 'not_allowed', reason: 'Not in this lot\'s allowed channels (brand, vendor or policy restriction).' };
@@ -97,10 +111,10 @@ export function evaluateChannel(
     return { ...base, status: 'condition_rule', reason: `Goods in "${record.condition}" condition cannot go to ${CHANNEL_LABELS[channel]}.` };
   }
   if (!assumption) {
-    return { ...base, status: 'missing_assumption', reason: `No channel assumption for ${record.category} / ${record.condition}.` };
+    return { ...base, status: 'missing_assumption', reason: `No channel assumption for ${record.category} / ${record.condition} / ${AGE_BAND_LABELS[ageBandFor(record.ageDays)]}.` };
   }
   if (!assumption.eligible) {
-    return { ...base, status: 'assumption_ineligible', reason: `Assumptions mark this channel ineligible for ${record.category} / ${record.condition}.` };
+    return { ...base, status: 'assumption_ineligible', reason: `Assumptions mark this channel ineligible (${describeAssumption(assumption)}).` };
   }
   return { ...base, status: 'eligible', reason: 'Eligible.' };
 }

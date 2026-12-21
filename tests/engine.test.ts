@@ -2,6 +2,8 @@ import { describe, expect, it } from 'vitest';
 import { evaluateRecord, indexAssumptions, runEngine } from '../src/engine/recovery';
 import { summarize } from '../src/engine/metrics';
 import type { ChannelAssumption, ChannelId, InventoryRecord } from '../src/engine/types';
+import { ageBandFor } from '../src/engine/types';
+import { defaultAssumptions } from '../src/data/defaultAssumptions';
 
 const rec = (over: Partial<InventoryRecord> = {}): InventoryRecord => ({
   recordId: 'R1',
@@ -29,6 +31,7 @@ const fixed = (
 ): ChannelAssumption => ({
   category: '*',
   condition: 'new',
+  ageBand: '*',
   channelId,
   eligible: true,
   probabilityOfSale: p,
@@ -227,5 +230,47 @@ describe('value basis', () => {
     const byId = Object.fromEntries(res.evaluations.map((e) => [e.channelId, e]));
     expect(byId.liquidation.netTotalCents).toBe(1000);
     expect(byId.vendor_return.netTotalCents).toBe(3000);
+  });
+});
+
+describe('age bands', () => {
+  const base = fixed('store_clearance', 0.8, 10000, 0, 0);
+  const aged = fixed('store_clearance', 0.2, 10000, 0, 0, { ageBand: '366_plus' });
+  const catAny = fixed('store_clearance', 0.5, 10000, 0, 0, { category: 'footwear' });
+  const catAged = fixed('store_clearance', 0.1, 10000, 0, 0, { category: 'footwear', ageBand: '366_plus' });
+  const r = (ageDays: number, category = 'footwear') =>
+    rec({ ageDays, category, quantity: 1, currentChannel: 'store_clearance', allowedChannels: ['store_clearance'] });
+  const value = (assumptions: ChannelAssumption[], record: InventoryRecord) => runEngine([record], assumptions)[0].optimizedTotalCents;
+
+  it('maps age to bands at the boundaries', () => {
+    expect([0, 90, 91, 180, 181, 365, 366].map(ageBandFor)).toEqual(['0_90', '0_90', '91_180', '91_180', '181_365', '181_365', '366_plus']);
+  });
+
+  it('uses the band row when one exists and the any-age row otherwise', () => {
+    expect(value([base, aged], r(400, 'toys'))).toBe(2000);
+    expect(value([base, aged], r(30, 'toys'))).toBe(8000);
+  });
+
+  it('follows precedence: category+band, category, band, default', () => {
+    const all = [base, aged, catAny, catAged];
+    expect(value(all, r(400))).toBe(1000); // footwear + 366+
+    expect(value(all, r(30))).toBe(5000); // footwear, any age
+    expect(value(all, r(400, 'toys'))).toBe(2000); // all categories + 366+
+    expect(value(all, r(30, 'toys'))).toBe(8000); // default
+  });
+
+  it('records which assumption row was used', () => {
+    const [res] = runEngine([r(400)], [base, aged, catAny]);
+    expect(res.evaluations.find((e) => e.channelId === 'store_clearance')!.assumptionSource).toBe('footwear / new / any age');
+  });
+
+  it('lowers default clearance value as stock ages', () => {
+    const idx = indexAssumptions(defaultAssumptions());
+    const v = (age: number) =>
+      evaluateRecord(rec({ ageDays: age, category: 'toys', originalRetailCents: 10000, unitCostCents: 5000, quantity: 1 }), idx)
+        .evaluations.find((e) => e.channelId === 'store_clearance')!.netPerUnitCents!;
+    expect(v(30)).toBeGreaterThan(v(120));
+    expect(v(120)).toBeGreaterThan(v(250));
+    expect(v(250)).toBeGreaterThan(v(500));
   });
 });
