@@ -20,6 +20,11 @@ export function AssumptionsImport({ app }: { app: AppState }) {
 
 /* ---------- Import ---------- */
 
+async function downloadTemplate() {
+  const res = await fetch(`${import.meta.env.BASE_URL}inventory_template.csv`);
+  await downloadText('inventory_template.csv', await res.text());
+}
+
 function ImportPanel({ app }: { app: AppState }) {
   const [report, setReport] = useState<(ValidationResult & { name: string }) | null>(null);
   const fileRef = useRef<HTMLInputElement>(null);
@@ -44,8 +49,8 @@ function ImportPanel({ app }: { app: AppState }) {
           <input ref={fileRef} type="file" accept=".csv,text/csv" className="visually-hidden"
             onChange={(e) => { const f = e.target.files?.[0]; if (f) void onFile(f); e.target.value = ''; }} />
         </label>
-        <a className="btn ghost" href={`${import.meta.env.BASE_URL}inventory_template.csv`} download>Download CSV template</a>
-        <button className="btn ghost" onClick={() => downloadText('recoveryiq_inventory.csv', recordsToCsv(app.records))}>Download current inventory</button>
+        <button className="btn ghost" onClick={() => void downloadTemplate()}>Download CSV template</button>
+        <button className="btn ghost" onClick={() => void downloadText('recoveryiq_inventory.csv', recordsToCsv(app.records))}>Download current inventory</button>
         <button className="btn ghost" disabled={app.dataSource === 'demo'} onClick={() => { app.resetDemoData(); setReport(null); }}>Reset to demo data</button>
       </div>
 

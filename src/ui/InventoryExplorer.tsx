@@ -47,7 +47,7 @@ export function InventoryExplorer({ records, results, onOpen }: Props) {
   const visible = order.slice(current * PAGE, current * PAGE + PAGE);
 
   const exportCsv = () => {
-    downloadText(
+    void downloadText(
       'recoveryiq_recommendations.csv',
       recommendationsToCsv(order.map((i) => records[i]), order.map((i) => results[i])),
     );
