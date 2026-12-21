@@ -14,8 +14,8 @@ modeled uplift is not realized savings.
 | Phase | Scope | State |
 |---|---|---|
 | 1 | Decision engine, metrics, CSV validation, synthetic data, tests | Done |
-| 2 | Screens: assumptions & import, inventory explorer, disposition detail, dashboard | Not started |
-| 3 | CSV export, empty/error states, polish | Not started |
+| 2 | Screens: assumptions & import, inventory explorer, disposition detail, dashboard, CSV export | Done (first pass) |
+| 3 | Demo polish from customer feedback | Not started |
 
 ## Run it
 
@@ -24,7 +24,8 @@ Requires Node.js 20 or newer.
 ```bash
 npm install
 npm test          # run the automated tests
-npm run dev       # start the app (UI arrives in phase 2)
+npm run dev       # start the app at http://localhost:5173
+npm run build     # production build into dist/ (static files, no server needed)
 ```
 
 ## How the math works
@@ -59,6 +60,10 @@ src/engine/metrics.ts           portfolio totals, rates and breakdowns
 src/data/validate.ts            CSV import and row-level validation
 src/data/synthetic.ts           seeded generator for the 1,000-row demo dataset
 src/data/defaultAssumptions.ts  synthetic channel economics
+src/data/assumptionRules.ts     validation for edited assumptions
+src/data/export.ts              recommendations CSV export
+src/state/                      filters and browser-saved app state
+src/ui/                         screens and components
 public/inventory_template.csv   small template for uploads
 tests/                          automated tests
 ```

@@ -74,8 +74,17 @@ const OVERRIDES: [string, Condition, Row][] = [
   ['beauty', 'open_box', ['transfer', false, 0, 0, 'fixed', 0, 'fixed', 0, 0, 0, 0]],
   ['beauty', 'open_box', ['donation', false, 1, 0, 'fixed', 0, 'fixed', 100, 100, 0, 0]],
   ['beauty', 'damaged', ['store_clearance', false, 0, 0, 'fixed', 0, 'fixed', 0, 0, 0, 0]],
-  // Footwear: strong off-price demand for new pairs.
-  ['footwear', 'new', ['off_price', true, 1, 0.2, 'pct_retail', 0, 'fixed', 150, 100, 0, 0]],
+];
+
+// Category x age-band overrides: [category, condition, band, row].
+// A category row with band '*' would beat the generic aged rows for every age,
+// so category rules that should still decay with age are banded explicitly.
+const CATEGORY_AGED: [string, Condition, AgeBand, Row][] = [
+  // Footwear: strong off-price demand for new pairs, fading as styles age.
+  ['footwear', 'new', '0_90', ['off_price', true, 1, 0.2, 'pct_retail', 0, 'fixed', 150, 100, 0, 0]],
+  ['footwear', 'new', '91_180', ['off_price', true, 1, 0.18, 'pct_retail', 0, 'fixed', 150, 100, 0, 0]],
+  ['footwear', 'new', '181_365', ['off_price', true, 1, 0.15, 'pct_retail', 0, 'fixed', 150, 100, 0, 0]],
+  ['footwear', 'new', '366_plus', ['off_price', true, 1, 0.12, 'pct_retail', 0, 'fixed', 150, 100, 0, 0]],
 ];
 
 // Aged-stock rows (all categories): the longer goods sit, the lower the odds
@@ -122,5 +131,6 @@ export function defaultAssumptions(): ChannelAssumption[] {
   }
   for (const [cond, band, r] of AGED) out.push(toAssumption('*', cond, r, band));
   for (const [cat, cond, r] of OVERRIDES) out.push(toAssumption(cat, cond, r));
+  for (const [cat, cond, band, r] of CATEGORY_AGED) out.push(toAssumption(cat, cond, r, band));
   return out;
 }

@@ -1,122 +1,68 @@
-import { useState } from 'react'
-import heroImg from './assets/hero.png'
-import reactLogo from './assets/react.svg'
-import viteLogo from './assets/vite.svg'
-import './App.css'
+import { useCallback, useMemo, useState } from 'react';
+import { applyFilters, EMPTY_FILTERS, type ExceptionFilter, type Filters } from './state/filters';
+import { useAppState } from './state/useAppState';
+import { AssumptionsImport } from './ui/AssumptionsImport';
+import { Dashboard } from './ui/Dashboard';
+import { DispositionDetail } from './ui/DispositionDetail';
+import { FilterBar } from './ui/FilterBar';
+import { InventoryExplorer } from './ui/InventoryExplorer';
 
-function App() {
-  const [count, setCount] = useState(0)
+type View = 'dashboard' | 'inventory' | 'assumptions';
+const VIEWS: { id: View; label: string }[] = [
+  { id: 'dashboard', label: 'Dashboard' },
+  { id: 'inventory', label: 'Inventory' },
+  { id: 'assumptions', label: 'Assumptions & import' },
+];
+
+export default function App() {
+  const app = useAppState();
+  const [view, setView] = useState<View>('dashboard');
+  const [filters, setFilters] = useState<Filters>(EMPTY_FILTERS);
+  const [openId, setOpenId] = useState<string | null>(null);
+
+  const categories = useMemo(() => [...new Set(app.records.map((r) => r.category))].sort(), [app.records]);
+  const filtered = useMemo(() => applyFilters(app.records, app.results, filters), [app.records, app.results, filters]);
+  const openIndex = openId ? app.records.findIndex((r) => r.recordId === openId) : -1;
+  const close = useCallback(() => setOpenId(null), []);
+
+  const drill = (exception: ExceptionFilter) => {
+    setFilters({ ...filters, exception });
+    setView('inventory');
+  };
 
   return (
-    <>
-      <section id="center">
-        <div className="hero">
-          <img src={heroImg} className="base" width="170" height="179" alt="" />
-          <img src={reactLogo} className="framework" alt="React logo" />
-          <img src={viteLogo} className="vite" alt="Vite logo" />
+    <div className="app">
+      <header className="topbar">
+        <div className="brand">
+          <img src={`${import.meta.env.BASE_URL}favicon.svg`} alt="" width={28} height={28} />
+          <span>RecoveryIQ</span>
+          <span className="pill">Demo · synthetic data</span>
         </div>
-        <div>
-          <h1>Get started</h1>
-          <p>
-            Edit <code>src/App.tsx</code> and save to test <code>HMR</code>
-          </p>
-        </div>
-        <button
-          type="button"
-          className="counter"
-          onClick={() => setCount((count) => count + 1)}
-        >
-          Count is {count}
-        </button>
-      </section>
+        <nav aria-label="Main">
+          {VIEWS.map((v) => (
+            <button key={v.id} className={`nav-btn${view === v.id ? ' active' : ''}`} aria-current={view === v.id ? 'page' : undefined} onClick={() => setView(v.id)}>
+              {v.label}
+            </button>
+          ))}
+        </nav>
+      </header>
 
-      <div className="ticks"></div>
+      <main className="content">
+        {view !== 'assumptions' && (
+          <FilterBar filters={filters} onChange={setFilters} categories={categories} />
+        )}
+        {view === 'dashboard' && (
+          <Dashboard records={filtered.records} results={filtered.results} totalRecordCount={app.records.length} onDrill={drill} />
+        )}
+        {view === 'inventory' && <InventoryExplorer records={filtered.records} results={filtered.results} onOpen={setOpenId} />}
+        {view === 'assumptions' && <AssumptionsImport app={app} />}
+      </main>
 
-      <section id="next-steps">
-        <div id="docs">
-          <svg className="icon" role="presentation" aria-hidden="true">
-            <use href="/icons.svg#documentation-icon"></use>
-          </svg>
-          <h2>Documentation</h2>
-          <p>Your questions, answered</p>
-          <ul>
-            <li>
-              <a href="https://vite.dev/" target="_blank">
-                <img className="logo" src={viteLogo} alt="" />
-                Explore Vite
-              </a>
-            </li>
-            <li>
-              <a href="https://react.dev/" target="_blank">
-                <img className="button-icon" src={reactLogo} alt="" />
-                Learn more
-              </a>
-            </li>
-          </ul>
-        </div>
-        <div id="social">
-          <svg className="icon" role="presentation" aria-hidden="true">
-            <use href="/icons.svg#social-icon"></use>
-          </svg>
-          <h2>Connect with us</h2>
-          <p>Join the Vite community</p>
-          <ul>
-            <li>
-              <a href="https://github.com/vitejs/vite" target="_blank">
-                <svg
-                  className="button-icon"
-                  role="presentation"
-                  aria-hidden="true"
-                >
-                  <use href="/icons.svg#github-icon"></use>
-                </svg>
-                GitHub
-              </a>
-            </li>
-            <li>
-              <a href="https://chat.vite.dev/" target="_blank">
-                <svg
-                  className="button-icon"
-                  role="presentation"
-                  aria-hidden="true"
-                >
-                  <use href="/icons.svg#discord-icon"></use>
-                </svg>
-                Discord
-              </a>
-            </li>
-            <li>
-              <a href="https://x.com/vite_js" target="_blank">
-                <svg
-                  className="button-icon"
-                  role="presentation"
-                  aria-hidden="true"
-                >
-                  <use href="/icons.svg#x-icon"></use>
-                </svg>
-                X.com
-              </a>
-            </li>
-            <li>
-              <a href="https://bsky.app/profile/vite.dev" target="_blank">
-                <svg
-                  className="button-icon"
-                  role="presentation"
-                  aria-hidden="true"
-                >
-                  <use href="/icons.svg#bluesky-icon"></use>
-                </svg>
-                Bluesky
-              </a>
-            </li>
-          </ul>
-        </div>
-      </section>
+      <footer className="foot muted small">
+        Recommendations are advisory and modeled from editable assumptions. Modeled uplift is not realized savings. All data is synthetic.
+      </footer>
 
-      <div className="ticks"></div>
-      <section id="spacer"></section>
-    </>
-  )
+      {openIndex >= 0 && <DispositionDetail record={app.records[openIndex]} result={app.results[openIndex]} onClose={close} />}
+    </div>
+  );
 }
-
-export default App

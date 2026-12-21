@@ -87,7 +87,8 @@ function computeEconomics(a: ChannelAssumption, record: InventoryRecord) {
     },
     netPerUnitCents,
     // Round once, at the lot level, so per-unit fractions of a cent are not lost.
-    netTotalCents: Math.round(netPerUnitCents * record.quantity),
+    // "|| 0" turns -0 into 0 so it never displays as "-$0".
+    netTotalCents: Math.round(netPerUnitCents * record.quantity) || 0,
   };
 }
 
