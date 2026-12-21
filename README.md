@@ -1,0 +1,119 @@
+# RecoveryIQ (working name)
+
+Decision support for retailers deciding where excess, aged and obsolete
+inventory should go: store clearance, transfer, off-price, liquidation,
+return to vendor, donation, recycling or disposal. It models the expected net
+recovery of every eligible channel, recommends the best one, and flags routing
+decisions that look economically inferior.
+
+**All data in this project is synthetic.** Recommendations are advisory and
+modeled uplift is not realized savings.
+
+## Status
+
+| Phase | Scope | State |
+|---|---|---|
+| 1 | Decision engine, metrics, CSV validation, synthetic data, tests | Done |
+| 2 | Screens: assumptions & import, inventory explorer, disposition detail, dashboard | Not started |
+| 3 | CSV export, empty/error states, polish | Not started |
+
+## Run it
+
+Requires Node.js 20 or newer.
+
+```bash
+npm install
+npm test          # run the automated tests
+npm run dev       # start the app (UI arrives in phase 2)
+```
+
+## How the math works
+
+For each channel a lot is allowed to use:
+
+```
+expected net per unit = p × sale price + (1 − p) × fallback net value
+                        − transport − handling − selling − other costs
+```
+
+- `p` is the probability the unit sells in that channel within its selling window.
+- Costs are incurred whether or not the unit sells.
+- The fallback value is what happens to unsold units, already net of its own costs.
+- The highest net value wins. Ties keep the current channel, then follow the
+  standard channel order. Negative values are kept, not clamped to zero.
+- **Baseline** = value of the current channel. **Optimized** = value of the best
+  channel. **Incremental opportunity** = optimized − baseline, counted only
+  for rows with a valid baseline.
+- **Recovery rate** = net recovery ÷ acquisition cost of the same comparable
+  rows. N/A when that cost is zero. Not capped at 100%.
+- Money is stored as integer cents. Lot totals are rounded once; portfolio
+  totals add up the rounded lot totals.
+
+## Code layout
+
+```
+src/engine/types.ts             domain types and channel/condition codes
+src/engine/channels.ts          labels, tie-break order, hard condition rules
+src/engine/recovery.ts          the decision engine (pure functions)
+src/engine/metrics.ts           portfolio totals, rates and breakdowns
+src/data/validate.ts            CSV import and row-level validation
+src/data/synthetic.ts           seeded generator for the 1,000-row demo dataset
+src/data/defaultAssumptions.ts  synthetic channel economics
+public/inventory_template.csv   small template for uploads
+tests/                          automated tests
+```
+
+## Inventory CSV contract
+
+One row per SKU / location / lot. Required columns: `record_id, sku,
+product_name, category, location_id, quantity, unit_cost,
+original_retail_price, age_days, condition, current_channel, allowed_channels`.
+Optional: `current_destination, notes`.
+
+- `quantity` is a positive whole number; `age_days` a non-negative whole number.
+- Money is non-negative with at most two decimals (`$` and `,` are accepted).
+- `condition` is one of `new, open_box, damaged, unsellable`.
+- `allowed_channels` is pipe-separated, e.g. `store_clearance|liquidation`.
+- `current_channel` may be blank. The row is then imported but flagged as an
+  invalid baseline and excluded from uplift.
+- Duplicate IDs, bad numbers and unknown codes are rejected with line-specific
+  errors. Missing values are never treated as zero.
+
+## Channel assumptions
+
+Keyed by category × condition × channel. A category of `*` is the default for
+any category without its own row. Each row holds eligibility, probability of
+sale, sale price, fallback value and four per-unit costs.
+
+Sale price and fallback value can be expressed three ways:
+`fixed` (dollars per unit, as in the brief), `pct_retail` (share of the item's
+original retail price) or `pct_cost` (share of unit cost, useful for vendor
+credits). This is a deliberate extension of the brief: a single dollar price
+per category cannot describe a $30 and a $300 item in the same category.
+
+## Assumptions log
+
+1. Hard condition rule: unsellable goods can only go to return to vendor, recycling or disposal.
+2. Blank `current_channel` is an exception, not a rejected row.
+3. `allowed_channels` must list at least one valid channel.
+4. Material uplift threshold defaults to $100 per lot.
+5. Default channel economics are invented placeholders tuned to produce a
+   plausible synthetic picture (about 16% baseline vs 24% optimized recovery).
+   They are not market data.
+6. The synthetic "current routing" is a simple static rule (age and condition
+   based) standing in for how goods are routed today.
+
+## Known limitations
+
+- **No time dimension.** Probability of sale has no explicit window, and holding
+  or carrying costs are not modeled. This favors slower channels like store
+  clearance.
+- **Age does not affect the economics.** Assumptions are not banded by age, so a
+  400-day-old item gets the same clearance odds as a 30-day-old one.
+- **Transfers use average demand**, not a specific destination store's demand.
+- Donation tax benefits are excluded by design.
+
+## Next steps
+
+- Phase 2 screens and phase 3 export (see the status table).
+- Decide whether to add age bands to the assumptions (recommended before demos).

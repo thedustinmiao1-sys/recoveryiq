@@ -1,0 +1,6 @@
+record_id,sku,product_name,category,location_id,quantity,unit_cost,original_retail_price,age_days,condition,current_channel,allowed_channels,current_destination,notes
+R-00001,FTW-1001,Trail Runner,footwear,STR-001,12,48.00,119.99,95,new,store_clearance,store_clearance|transfer|off_price|liquidation|donation|recycle|disposal,,
+R-00002,ELE-2002,Wireless Earbuds,electronics,DC-01,30,42.50,99.99,410,open_box,liquidation,transfer|liquidation|vendor_return|recycle,,Vendor accepts open-box returns
+R-00003,HOM-3003,Table Lamp,home,STR-014,4,22.00,59.99,240,damaged,liquidation,store_clearance|liquidation|recycle|disposal,,
+R-00004,BEA-4004,Vitamin C Serum,beauty,STR-007,18,9.75,34.99,30,new,,store_clearance|transfer|off_price|liquidation|donation|disposal,,Current routing not recorded
+R-00005,TOY-5005,Remote Control Car,toys,DC-02,6,21.00,49.99,700,unsellable,disposal,vendor_return|recycle|disposal,,
