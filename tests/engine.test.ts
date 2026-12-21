@@ -1,5 +1,12 @@
 import { describe, expect, it } from 'vitest';
-import { evaluateRecord, indexAssumptions, runEngine } from '../src/engine/recovery';
+import { evaluateRecord as evaluateRecordReal, indexAssumptions, networkFreightCents, runEngine as runEngineReal } from '../src/engine/recovery';
+import { DEFAULT_SETTINGS, type EngineSettings } from '../src/engine/types';
+
+// The brief's worked examples ignore store <-> warehouse freight; network tests below turn it on.
+const S0: EngineSettings = { ...DEFAULT_SETTINGS, storeToWarehouseCents: 0, warehouseToStoreCents: 0 };
+const runEngine = (r: InventoryRecord[], a: ChannelAssumption[], s: EngineSettings = S0) => runEngineReal(r, a, s);
+const evaluateRecord = (r: InventoryRecord, idx: ReturnType<typeof indexAssumptions>, s: Partial<EngineSettings> = {}) =>
+  evaluateRecordReal(r, idx, { ...S0, ...s });
 import { summarize } from '../src/engine/metrics';
 import type { ChannelAssumption, ChannelId, InventoryRecord } from '../src/engine/types';
 import { ageBandFor } from '../src/engine/types';
@@ -233,6 +240,59 @@ describe('value basis', () => {
   });
 });
 
+describe('network freight, send-backs and high-value flags', () => {
+  const settings: EngineSettings = { ...DEFAULT_SETTINGS, storeToWarehouseCents: 300, warehouseToStoreCents: 500, highValueRetailCents: 25_000 };
+  const A = [fixed('store_clearance', 1, 10000, 0, 0), fixed('off_price', 1, 9800, 0, 0), fixed('liquidation', 1, 900, 0, 0), fixed('donation', 1, 0, 0, 60)];
+  const base = { quantity: 2, allowedChannels: ['store_clearance', 'off_price', 'liquidation', 'donation'] as ChannelId[] };
+
+  it('charges store-to-warehouse freight only to warehouse channels for store lots', () => {
+    const r = rec({ ...base, locationId: 'STR-0001' });
+    expect(networkFreightCents(r, 'off_price', settings)).toBe(300);
+    expect(networkFreightCents(r, 'store_clearance', settings)).toBe(0);
+    expect(networkFreightCents(r, 'donation', settings)).toBe(0);
+    const [res] = runEngine([r], A, settings);
+    const offPrice = res.evaluations.find((e) => e.channelId === 'off_price')!;
+    expect(offPrice.components!.networkFreightCents).toBe(300);
+    expect(offPrice.netPerUnitCents).toBe(9500);
+    expect(res.recommendedChannel).toBe('store_clearance');
+    expect(res.sendBackCostCents).toBe(0);
+  });
+
+  it('charges warehouse-to-store freight to store channels and records the send-back cost', () => {
+    const r = rec({ ...base, locationId: 'DC-01' });
+    const [res] = runEngine([r], A, settings);
+    // Store 10000 - 500 = 9500 vs off-price 9800: off-price wins, no send-back.
+    expect(res.recommendedChannel).toBe('off_price');
+    expect(res.flags).not.toContain('send_back');
+
+    const [res2] = runEngine([r], [fixed('store_clearance', 1, 20000, 0, 0), ...A.slice(1)], settings);
+    expect(res2.recommendedChannel).toBe('store_clearance');
+    expect(res2.flags).toContain('send_back');
+    expect(res2.sendBackCostCents).toBe(2 * (300 + 500));
+  });
+
+  it('flags high-value items headed to a flat pallet', () => {
+    const hv = rec({ ...base, originalRetailCents: 25_000, currentChannel: 'liquidation' });
+    const lo = rec({ ...base, originalRetailCents: 24_999, currentChannel: 'liquidation' });
+    const elsewhere = rec({ ...base, originalRetailCents: 90_000, currentChannel: 'off_price' });
+    const [a, b, c] = runEngine([hv, lo, elsewhere], A, settings);
+    expect(a.flags).toContain('high_value_in_flat_pallet');
+    expect(b.flags).not.toContain('high_value_in_flat_pallet');
+    expect(c.flags).not.toContain('high_value_in_flat_pallet');
+  });
+
+  it('reports send-back cost and per-unit recovery in the summary', () => {
+    const r = rec({ ...base, locationId: 'DC-01', currentChannel: 'liquidation' });
+    const results = runEngine([r], [fixed('store_clearance', 1, 20000, 0, 0), ...A.slice(1)], settings);
+    const s = summarize([r], results);
+    expect(s.sendBackCostCents).toBe(1600);
+    expect(s.sendBackUnitCount).toBe(2);
+    expect(s.comparableUnitCount).toBe(2);
+    expect(s.optimizedPerUnitCents).toBe(19500);
+    expect(s.baselinePerUnitCents).toBe(900);
+  });
+});
+
 describe('age bands', () => {
   const base = fixed('store_clearance', 0.8, 10000, 0, 0);
   const aged = fixed('store_clearance', 0.2, 10000, 0, 0, { ageBand: '366_plus' });
@@ -267,7 +327,7 @@ describe('age bands', () => {
   it('lowers default clearance value as stock ages', () => {
     const idx = indexAssumptions(defaultAssumptions());
     const v = (age: number) =>
-      evaluateRecord(rec({ ageDays: age, category: 'toys', originalRetailCents: 10000, unitCostCents: 5000, quantity: 1 }), idx)
+      evaluateRecord(rec({ ageDays: age, category: 'womens_dresses', originalRetailCents: 10000, unitCostCents: 5000, quantity: 1 }), idx)
         .evaluations.find((e) => e.channelId === 'store_clearance')!.netPerUnitCents!;
     expect(v(30)).toBeGreaterThan(v(120));
     expect(v(120)).toBeGreaterThan(v(250));

@@ -8,7 +8,7 @@
  * Costs are fixed expected costs incurred whether or not the unit sells.
  * Fallback value is already net of its own downstream costs (no double count).
  */
-import { CHANNEL_LABELS, CHANNEL_ORDER, isBlockedByCondition } from './channels';
+import { CHANNEL_LABELS, CHANNEL_NODE, CHANNEL_ORDER, isBlockedByCondition } from './channels';
 import type {
   BaselineStatus,
   ChannelAssumption,
@@ -20,7 +20,7 @@ import type {
   RecordResult,
   ValueBasis,
 } from './types';
-import { AGE_BAND_LABELS, DEFAULT_SETTINGS, ageBandFor } from './types';
+import { AGE_BAND_LABELS, DEFAULT_SETTINGS, ageBandFor, isWarehouseLocation } from './types';
 
 export type AssumptionIndex = Map<string, ChannelAssumption>;
 
@@ -70,12 +70,30 @@ export function resolveValue(
   }
 }
 
-function computeEconomics(a: ChannelAssumption, record: InventoryRecord) {
+/**
+ * Freight between store and warehouse implied by where the lot is now and where
+ * the channel is executed. Store lots pay to reach a warehouse for warehouse
+ * channels; warehouse lots pay to go back to a store for store channels.
+ */
+export function networkFreightCents(
+  record: Pick<InventoryRecord, 'locationId'>,
+  channel: ChannelId,
+  settings: EngineSettings,
+): number {
+  const atWarehouse = isWarehouseLocation(record.locationId);
+  const node = CHANNEL_NODE[channel];
+  if (!atWarehouse && node === 'warehouse') return settings.storeToWarehouseCents;
+  if (atWarehouse && node === 'store') return settings.warehouseToStoreCents;
+  return 0;
+}
+
+function computeEconomics(a: ChannelAssumption, record: InventoryRecord, settings: EngineSettings) {
   const p = a.probabilityOfSale;
   const salePriceCents = resolveValue(a.salePrice, a.salePriceBasis, record);
   const fallbackNetCents = resolveValue(a.fallbackNetValue, a.fallbackBasis, record);
   const expectedProceedsCents = p * salePriceCents + (1 - p) * fallbackNetCents;
-  const totalCostCents = a.transportCents + a.handlingCents + a.sellingCents + a.otherCents;
+  const freight = networkFreightCents(record, a.channelId, settings);
+  const totalCostCents = a.transportCents + a.handlingCents + a.sellingCents + a.otherCents + freight;
   const netPerUnitCents = expectedProceedsCents - totalCostCents;
   return {
     components: {
@@ -83,6 +101,7 @@ function computeEconomics(a: ChannelAssumption, record: InventoryRecord) {
       salePriceCents,
       fallbackNetCents,
       expectedProceedsCents,
+      networkFreightCents: freight,
       totalCostCents,
     },
     netPerUnitCents,
@@ -96,9 +115,10 @@ export function evaluateChannel(
   record: InventoryRecord,
   channel: ChannelId,
   index: AssumptionIndex,
+  settings: EngineSettings = DEFAULT_SETTINGS,
 ): ChannelEvaluation {
   const assumption = findAssumption(index, record, channel);
-  const econ = assumption ? computeEconomics(assumption, record) : undefined;
+  const econ = assumption ? computeEconomics(assumption, record, settings) : undefined;
   const base = {
     channelId: channel,
     ...(assumption ? { assumptionSource: describeAssumption(assumption) } : {}),
@@ -150,7 +170,7 @@ export function evaluateRecord(
   index: AssumptionIndex,
   settings: EngineSettings = DEFAULT_SETTINGS,
 ): RecordResult {
-  const evaluations = CHANNEL_ORDER.map((c) => evaluateChannel(record, c, index));
+  const evaluations = CHANNEL_ORDER.map((c) => evaluateChannel(record, c, index, settings));
   const flags: FlagCode[] = [];
 
   // Pick the best eligible channel. Ranking uses rounded lot totals (integer cents)
@@ -180,6 +200,16 @@ export function evaluateRecord(
   if (upliftCents !== null && upliftCents >= settings.materialUpliftThresholdCents) {
     flags.push('material_uplift');
   }
+  if (record.originalRetailCents >= settings.highValueRetailCents && record.currentChannel === 'liquidation') {
+    flags.push('high_value_in_flat_pallet');
+  }
+  // A warehouse lot whose best home is a store paid to come in and will pay to go back.
+  const sendBack =
+    best !== null && isWarehouseLocation(record.locationId) && CHANNEL_NODE[best.channelId] === 'store';
+  const sendBackCostCents = sendBack
+    ? record.quantity * (settings.storeToWarehouseCents + settings.warehouseToStoreCents)
+    : 0;
+  if (sendBack) flags.push('send_back');
 
   return {
     recordId: record.recordId,
@@ -190,6 +220,7 @@ export function evaluateRecord(
     baselineTotalCents,
     upliftCents,
     comparable,
+    sendBackCostCents,
     flags,
     explanation: explain(record, evaluations, best, baselineStatus),
   };

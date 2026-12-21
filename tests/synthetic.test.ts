@@ -9,10 +9,13 @@ describe('synthetic dataset', () => {
   const records = generateSyntheticInventory();
   const results = runEngine(records, defaultAssumptions());
 
-  it('is deterministic and has 1,000 unique rows', () => {
-    expect(records).toHaveLength(1000);
+  it('is deterministic, about 100k units in 14,000 unique lots', () => {
+    expect(records).toHaveLength(14000);
+    const units = records.reduce((a, r) => a + r.quantity, 0);
+    expect(units).toBeGreaterThan(90_000);
+    expect(units).toBeLessThan(110_000);
     expect(generateSyntheticInventory()).toEqual(records);
-    expect(new Set(records.map((r) => r.recordId)).size).toBe(1000);
+    expect(new Set(records.map((r) => r.recordId)).size).toBe(14000);
   });
 
   it('passes the same validation as an uploaded CSV', () => {
@@ -31,9 +34,23 @@ describe('synthetic dataset', () => {
   it('contains every exception type so the demo exercises them', () => {
     const s = summarize(records, results);
     expect(s.flagCounts.invalid_baseline).toBeGreaterThan(0);
-    expect(s.flagCounts.no_eligible_channel).toBeGreaterThan(0);
     expect(s.flagCounts.material_uplift).toBeGreaterThan(0);
-    expect(s.comparableCount + s.excludedCount).toBe(1000);
+    expect(s.flagCounts.send_back).toBeGreaterThan(0);
+    expect(s.flagCounts.high_value_in_flat_pallet).toBeGreaterThan(0);
+    expect(s.comparableCount + s.excludedCount).toBe(14000);
+  });
+
+  it('uses every channel: each one wins for some lots', () => {
+    const used = new Set(results.map((r) => r.recommendedChannel));
+    for (const c of ['store_clearance', 'transfer', 'off_price', 'liquidation', 'vendor_return', 'donation', 'recycle', 'disposal']) {
+      expect(used.has(c as never)).toBe(true);
+    }
+  });
+
+  it('only returns defects to vendors', () => {
+    records.forEach((r, i) => {
+      if (results[i].recommendedChannel === 'vendor_return') expect(['damaged', 'unsellable']).toContain(r.condition);
+    });
   });
 
   it('reconciles: category breakdowns and filtered subsets add up to the total', () => {

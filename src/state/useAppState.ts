@@ -10,7 +10,8 @@ import { runEngine } from '../engine/recovery';
 import type { ChannelAssumption, EngineSettings, InventoryRecord } from '../engine/types';
 import { DEFAULT_SETTINGS } from '../engine/types';
 
-const STORAGE_KEY = 'recoveryiq.v1';
+// v2: network model (new categories, settings and assumption rows). Old v1 data is ignored.
+const STORAGE_KEY = 'recoveryiq.v2';
 
 export interface Persisted {
   dataSource: 'demo' | 'upload';
@@ -25,7 +26,7 @@ function load(): Persisted {
     const raw = localStorage.getItem(STORAGE_KEY);
     if (raw) {
       const p = JSON.parse(raw) as Persisted;
-      if (Array.isArray(p.assumptions) && p.settings) return p;
+      if (Array.isArray(p.assumptions) && p.settings) return { ...p, settings: { ...DEFAULT_SETTINGS, ...p.settings } };
     }
   } catch {
     /* corrupted storage: fall through to defaults */

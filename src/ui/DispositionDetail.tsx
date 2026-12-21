@@ -3,6 +3,7 @@ import { CHANNEL_LABELS } from '../engine/channels';
 import type { InventoryRecord, RecordResult } from '../engine/types';
 import { AGE_BAND_LABELS, ageBandFor } from '../engine/types';
 import { fmtInt, fmtMoney, fmtSignedMoney } from './format';
+import { categoryLabel } from '../data/synthetic';
 import { Flags } from './Flags';
 import { BASELINE_LABELS, STATUS_LABELS } from './labels';
 
@@ -39,8 +40,8 @@ export function DispositionDetail({ record, result, onClose }: Props) {
         </header>
 
         <dl className="facts">
-          <div><dt>Category</dt><dd>{record.category}</dd></div>
-          <div><dt>Location</dt><dd className="mono">{record.locationId}</dd></div>
+          <div><dt>Category</dt><dd>{categoryLabel(record.category)}</dd></div>
+          <div><dt>Location</dt><dd><span className="mono">{record.locationId}</span>{record.region ? ` · ${record.region}` : ''}{record.homeWarehouse && record.homeWarehouse !== record.locationId ? ` · ships to ${record.homeWarehouse}` : ''}</dd></div>
           <div><dt>Quantity</dt><dd>{fmtInt(record.quantity)}</dd></div>
           <div><dt>Unit cost</dt><dd>{fmtMoney(record.unitCostCents, true)}</dd></div>
           <div><dt>Original retail</dt><dd>{fmtMoney(record.originalRetailCents, true)}</dd></div>
@@ -65,13 +66,13 @@ export function DispositionDetail({ record, result, onClose }: Props) {
         </section>
 
         <h3>All channels compared</h3>
-        <p className="muted small">Per-unit values. Net = p × sale price + (1 − p) × fallback − costs. Lot total = net × {fmtInt(record.quantity)} units.</p>
+        <p className="muted small">Per-unit values. Net = p × sale price + (1 − p) × fallback − costs. Costs include store ↔ warehouse freight when the channel is executed somewhere else. Lot total = net × {fmtInt(record.quantity)} units.</p>
         <div className="table-wrap">
           <table className="table compact">
             <thead>
               <tr>
                 <th>Channel</th><th>Status</th><th className="num">p(sale)</th><th className="num">Sale price</th>
-                <th className="num">Fallback</th><th className="num">Costs</th><th className="num">Net / unit</th><th className="num">Lot total</th>
+                <th className="num">Fallback</th><th className="num">Costs</th><th className="num">of which freight</th><th className="num">Net / unit</th><th className="num">Lot total</th>
               </tr>
             </thead>
             <tbody>
@@ -96,6 +97,7 @@ export function DispositionDetail({ record, result, onClose }: Props) {
                     <td className="num">{c ? fmtMoney(c.salePriceCents, true) : '—'}</td>
                     <td className="num">{c ? fmtMoney(c.fallbackNetCents, true) : '—'}</td>
                     <td className="num">{c ? fmtMoney(c.totalCostCents, true) : '—'}</td>
+                    <td className="num">{c ? (c.networkFreightCents ? fmtMoney(c.networkFreightCents, true) : '—') : '—'}</td>
                     <td className="num">{e.netPerUnitCents !== undefined ? fmtMoney(e.netPerUnitCents, true) : '—'}</td>
                     <td className="num strong">{e.status === 'eligible' ? fmtMoney(e.netTotalCents) : <span className="muted">{e.netTotalCents !== undefined ? `(${fmtMoney(e.netTotalCents)})` : '—'}</span>}</td>
                   </tr>

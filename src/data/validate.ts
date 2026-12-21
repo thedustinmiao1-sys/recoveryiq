@@ -21,7 +21,7 @@ export const REQUIRED_COLUMNS = [
   'current_channel',
   'allowed_channels',
 ] as const;
-export const OPTIONAL_COLUMNS = ['current_destination', 'notes'] as const;
+export const OPTIONAL_COLUMNS = ['current_destination', 'notes', 'region', 'home_warehouse'] as const;
 
 export interface ValidationError {
   /** 1-based line number in the file (header is line 1). 0 = file-level error. */
@@ -156,6 +156,8 @@ function validateRow(row: Record<string, string>, line: number) {
     allowedChannels,
     currentDestination: get('current_destination') || undefined,
     notes: get('notes') || undefined,
+    region: get('region') || undefined,
+    homeWarehouse: get('home_warehouse') || undefined,
   };
   return { record, rowErrors };
 }
@@ -170,6 +172,7 @@ export function recordsToCsv(records: InventoryRecord[]): string {
       r.recordId, r.sku, r.productName, r.category, r.locationId, r.quantity,
       centsToMoney(r.unitCostCents), centsToMoney(r.originalRetailCents), r.ageDays, r.condition,
       r.currentChannel ?? '', r.allowedChannels.join('|'), r.currentDestination ?? '', r.notes ?? '',
+      r.region ?? '', r.homeWarehouse ?? '',
     ]),
   });
 }

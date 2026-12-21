@@ -5,6 +5,8 @@ export const FLAG_LABELS: Record<FlagCode, string> = {
   invalid_baseline: 'Invalid baseline',
   no_eligible_channel: 'Manual review',
   missing_assumptions: 'Missing assumptions',
+  high_value_in_flat_pallet: 'High value in flat pallet',
+  send_back: 'Send-back',
 };
 
 export const FLAG_TONE: Record<FlagCode, 'info' | 'warn' | 'critical'> = {
@@ -12,6 +14,8 @@ export const FLAG_TONE: Record<FlagCode, 'info' | 'warn' | 'critical'> = {
   invalid_baseline: 'warn',
   missing_assumptions: 'warn',
   no_eligible_channel: 'critical',
+  high_value_in_flat_pallet: 'critical',
+  send_back: 'warn',
 };
 
 export const STATUS_LABELS: Record<ChannelStatus, string> = {

@@ -55,7 +55,14 @@ export interface InventoryRecord {
   allowedChannels: ChannelId[];
   currentDestination?: string;
   notes?: string;
+  /** Optional network context, used for breakdowns only. */
+  region?: string;
+  /** Warehouse that serves this store (or the warehouse itself for warehouse lots). */
+  homeWarehouse?: string;
 }
+
+/** Lots whose location_id starts with "DC-" sit in a warehouse; everything else is a store. */
+export const isWarehouseLocation = (locationId: string) => /^dc-/i.test(locationId.trim());
 
 /**
  * How a price-like value is expressed.
@@ -108,6 +115,9 @@ export interface ChannelEvaluation {
     salePriceCents: number;
     fallbackNetCents: number;
     expectedProceedsCents: number; // p*price + (1-p)*fallback, exact
+    /** Per-unit freight between store and warehouse implied by where the lot sits now. */
+    networkFreightCents: number;
+    /** All per-unit costs, including network freight. */
     totalCostCents: number;
   };
   /** Exact (possibly fractional) cents per unit. Present when components are present. */
@@ -128,7 +138,11 @@ export type FlagCode =
   | 'invalid_baseline'
   | 'no_eligible_channel'
   | 'missing_assumptions'
-  | 'material_uplift';
+  | 'material_uplift'
+  /** Retail at or above the high-value threshold, currently headed to a flat (unmanifested) pallet. */
+  | 'high_value_in_flat_pallet'
+  /** Warehouse lot that the engine would send back to a store: it should never have shipped. */
+  | 'send_back';
 
 export interface RecordResult {
   recordId: string;
@@ -141,6 +155,8 @@ export interface RecordResult {
   upliftCents: number | null;
   /** True when the row can be used in baseline-vs-optimized comparisons. */
   comparable: boolean;
+  /** Round-trip freight wasted when a warehouse lot belongs in a store (0 otherwise). */
+  sendBackCostCents: number;
   flags: FlagCode[];
   explanation: string;
 }
@@ -148,8 +164,17 @@ export interface RecordResult {
 export interface EngineSettings {
   /** Uplift per lot at or above this is flagged as material. Default $100. */
   materialUpliftThresholdCents: number;
+  /** Unit retail price at or above this counts as high value. Default $250. */
+  highValueRetailCents: number;
+  /** Per-unit freight and handling to move goods from a store to its warehouse. */
+  storeToWarehouseCents: number;
+  /** Per-unit freight, pick and handling to send goods from a warehouse back to a store. */
+  warehouseToStoreCents: number;
 }
 
 export const DEFAULT_SETTINGS: EngineSettings = {
   materialUpliftThresholdCents: 10_000,
+  highValueRetailCents: 25_000,
+  storeToWarehouseCents: 250,
+  warehouseToStoreCents: 450,
 };

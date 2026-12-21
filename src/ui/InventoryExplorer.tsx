@@ -1,5 +1,6 @@
 import { useMemo, useState } from 'react';
-import { CHANNEL_LABELS } from '../engine/channels';
+import { CHANNEL_SHORT } from '../engine/channels';
+import { categoryLabel } from '../data/synthetic';
 import type { InventoryRecord, RecordResult } from '../engine/types';
 import { recommendationsToCsv } from '../data/export';
 import { downloadText, fmtInt, fmtMoney, fmtSignedMoney } from './format';
@@ -89,7 +90,7 @@ export function InventoryExplorer({ records, results, onOpen }: Props) {
                   {header('cost', 'Cost', true)}
                   {header('ageDays', 'Age (d)', true)}
                   <th>Condition</th>
-                  <th>Current</th>
+                  <th>Today</th>
                   <th>Recommended</th>
                   {header('baseline', 'Baseline', true)}
                   {header('optimized', 'Optimized', true)}
@@ -110,15 +111,15 @@ export function InventoryExplorer({ records, results, onOpen }: Props) {
                         </button>
                       </td>
                       <td><div>{rec.productName}</div><div className="muted small mono">{rec.sku}</div></td>
-                      <td>{rec.category}</td>
+                      <td>{categoryLabel(rec.category)}</td>
                       <td className="mono">{rec.locationId}</td>
                       <td className="num">{fmtInt(rec.quantity)}</td>
                       <td className="num">{fmtMoney(rec.quantity * rec.unitCostCents)}</td>
                       <td className="num">{fmtInt(rec.ageDays)}</td>
                       <td>{rec.condition.replace('_', ' ')}</td>
-                      <td>{rec.currentChannel ? CHANNEL_LABELS[rec.currentChannel] : <span className="muted">Not recorded</span>}</td>
+                      <td>{rec.currentChannel ? CHANNEL_SHORT[rec.currentChannel] : <span className="muted">Not recorded</span>}</td>
                       <td className={changed ? 'strong' : undefined}>
-                        {res.recommendedChannel ? CHANNEL_LABELS[res.recommendedChannel] : <span className="text-critical">Manual review</span>}
+                        {res.recommendedChannel ? CHANNEL_SHORT[res.recommendedChannel] : <span className="text-critical">Manual review</span>}
                       </td>
                       <td className="num">{fmtMoney(res.baselineTotalCents)}</td>
                       <td className="num">{fmtMoney(res.optimizedTotalCents)}</td>

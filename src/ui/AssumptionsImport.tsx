@@ -1,7 +1,8 @@
 import { useMemo, useRef, useState } from 'react';
-import { CHANNEL_LABELS, CHANNEL_ORDER } from '../engine/channels';
+import { CHANNEL_LABELS, CHANNEL_ORDER, CHANNEL_SHORT } from '../engine/channels';
 import { findAssumption, indexAssumptions } from '../engine/recovery';
-import type { AgeBand, ChannelAssumption, ChannelId, Condition, ValueBasis } from '../engine/types';
+import type { AgeBand, ChannelAssumption, ChannelId, Condition, EngineSettings, ValueBasis } from '../engine/types';
+import { categoryLabel } from '../data/synthetic';
 import { AGE_BANDS, AGE_BAND_LABELS, CONDITIONS } from '../engine/types';
 import { checkAssumptionValue, removeAssumption, upsertAssumption, type NumericField } from '../data/assumptionRules';
 import { parseInventoryCsv, recordsToCsv, type ValidationResult } from '../data/validate';
@@ -92,22 +93,39 @@ function ImportPanel({ app }: { app: AppState }) {
 
 /* ---------- Settings ---------- */
 
+const SETTING_FIELDS: { key: keyof EngineSettings; label: string; help: string }[] = [
+  { key: 'highValueRetailCents', label: 'High-value threshold, retail per unit ($)', help: 'Items at or above this are flagged when headed to a flat pallet.' },
+  { key: 'materialUpliftThresholdCents', label: 'Material uplift per lot ($)', help: 'Lots whose recommendation beats today by at least this are flagged.' },
+  { key: 'storeToWarehouseCents', label: 'Store → warehouse freight per unit ($)', help: 'Charged when a store lot goes to a warehouse channel.' },
+  { key: 'warehouseToStoreCents', label: 'Warehouse → store freight per unit ($)', help: 'Charged when a warehouse lot goes back to a store.' },
+];
+
+function SettingField({ app, field }: { app: AppState; field: (typeof SETTING_FIELDS)[number] }) {
+  const current = String(app.settings[field.key] / 100);
+  const [draft, setDraft] = useState<string | null>(null);
+  const shown = draft ?? current;
+  const value = Number(shown);
+  const valid = shown.trim() !== '' && Number.isFinite(value) && value >= 0;
+  return (
+    <label className="field setting">
+      <span>{field.label}</span>
+      <input type="number" min={0} step={0.5} value={shown} aria-invalid={!valid}
+        onChange={(e) => setDraft(e.target.value)}
+        onBlur={() => { if (valid) app.setSettings({ ...app.settings, [field.key]: Math.round(value * 100) }); setDraft(null); }} />
+      <span className={valid ? 'muted small' : 'text-critical small'}>{valid ? field.help : 'Enter a non-negative amount.'}</span>
+    </label>
+  );
+}
+
 function SettingsPanel({ app }: { app: AppState }) {
-  const [draft, setDraft] = useState(String(app.settings.materialUpliftThresholdCents / 100));
-  const value = Number(draft);
-  const valid = draft.trim() !== '' && Number.isFinite(value) && value >= 0;
   return (
     <section className="card">
-      <header className="card-head"><h3>Settings</h3></header>
-      <div className="actions">
-        <label className="field">
-          <span>Material uplift threshold per lot ($)</span>
-          <input type="number" min={0} step={10} value={draft} aria-invalid={!valid}
-            onChange={(e) => setDraft(e.target.value)}
-            onBlur={() => valid && app.setSettings({ ...app.settings, materialUpliftThresholdCents: Math.round(value * 100) })} />
-        </label>
-        {!valid && <span className="text-critical small">Enter a non-negative amount.</span>}
-        <button className="btn ghost" onClick={() => { app.resetAssumptions(); setDraft('100'); }}>Reset all assumptions and settings</button>
+      <header className="card-head">
+        <div><h3>Network and thresholds</h3><p className="muted small">Apply to every screen immediately. In a production version, managers would own these.</p></div>
+        <button className="btn ghost" onClick={() => app.resetAssumptions()}>Reset all assumptions and settings</button>
+      </header>
+      <div className="settings-grid">
+        {SETTING_FIELDS.map((f) => <SettingField key={f.key} app={app} field={f} />)}
       </div>
     </section>
   );
@@ -206,7 +224,7 @@ function AssumptionEditor({ app }: { app: AppState }) {
           <select value={category} onChange={(e) => setCategory(e.target.value)}>
             <option value="all">All rows</option>
             <option value="*">Defaults (all categories)</option>
-            {categories.map((c) => <option key={c} value={c}>{c}</option>)}
+            {categories.map((c) => <option key={c} value={c}>{categoryLabel(c)}</option>)}
           </select>
         </label>
         <label className="field"><span>Age band</span>
@@ -236,9 +254,9 @@ function AssumptionEditor({ app }: { app: AppState }) {
             <tbody>
               {rows.map((a) => (
                 <tr key={`${a.category}|${a.ageBand}|${a.channelId}`} className={a.eligible ? undefined : 'excluded'}>
-                  <td>{a.category === '*' ? <span className="muted">All</span> : a.category}</td>
+                  <td>{a.category === '*' ? <span className="muted">All</span> : categoryLabel(a.category)}</td>
                   <td>{a.ageBand === '*' ? <span className="muted">Any</span> : AGE_BAND_LABELS[a.ageBand]}</td>
-                  <td className="strong">{CHANNEL_LABELS[a.channelId]}</td>
+                  <td className="strong">{CHANNEL_SHORT[a.channelId]}</td>
                   <td><input type="checkbox" checked={a.eligible} aria-label={`${CHANNEL_LABELS[a.channelId]} eligible`} onChange={(e) => update(a, { eligible: e.target.checked })} /></td>
                   {NUM_COLS.map((c) => (
                     <td key={c.field} className="num"><NumberCell a={a} field={c.field} onCommit={(v) => update(a, { [c.field]: v })} /></td>
@@ -290,7 +308,7 @@ function AddOverride({ app, categories, defaultCondition, onDone }: {
       <label className="field"><span>Category</span>
         <select value={category} onChange={(e) => setCategory(e.target.value)}>
           <option value="*">All categories</option>
-          {categories.map((c) => <option key={c} value={c}>{c}</option>)}
+          {categories.map((c) => <option key={c} value={c}>{categoryLabel(c)}</option>)}
         </select>
       </label>
       <label className="field"><span>Condition</span>

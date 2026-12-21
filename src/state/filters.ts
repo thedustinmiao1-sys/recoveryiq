@@ -1,6 +1,6 @@
 /** Pure filtering shared by the dashboard and the inventory explorer. */
 import type { AgeBand, ChannelId, Condition, FlagCode, InventoryRecord, RecordResult } from '../engine/types';
-import { ageBandFor } from '../engine/types';
+import { ageBandFor, isWarehouseLocation } from '../engine/types';
 
 export type ExceptionFilter = 'all' | 'any_flag' | 'no_flag' | FlagCode;
 
@@ -11,6 +11,8 @@ export interface Filters {
   ageBand: AgeBand | 'all';
   currentChannel: ChannelId | 'none' | 'all';
   exception: ExceptionFilter;
+  region: string | 'all';
+  site: 'all' | 'store' | 'warehouse';
 }
 
 export const EMPTY_FILTERS: Filters = {
@@ -20,10 +22,14 @@ export const EMPTY_FILTERS: Filters = {
   ageBand: 'all',
   currentChannel: 'all',
   exception: 'all',
+  region: 'all',
+  site: 'all',
 };
 
 export function matches(rec: InventoryRecord, res: RecordResult, f: Filters): boolean {
   if (f.category !== 'all' && rec.category !== f.category) return false;
+  if (f.region !== 'all' && rec.region !== f.region) return false;
+  if (f.site !== 'all' && (isWarehouseLocation(rec.locationId) ? 'warehouse' : 'store') !== f.site) return false;
   if (f.condition !== 'all' && rec.condition !== f.condition) return false;
   if (f.ageBand !== 'all' && ageBandFor(rec.ageDays) !== f.ageBand) return false;
   if (f.currentChannel !== 'all' && (rec.currentChannel ?? 'none') !== f.currentChannel) return false;

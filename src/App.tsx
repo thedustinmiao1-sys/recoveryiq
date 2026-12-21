@@ -6,29 +6,37 @@ import { Dashboard } from './ui/Dashboard';
 import { DispositionDetail } from './ui/DispositionDetail';
 import { FilterBar } from './ui/FilterBar';
 import { InventoryExplorer } from './ui/InventoryExplorer';
+import { Results } from './ui/Results';
+import { StoreDecisions } from './ui/StoreDecisions';
+import { WarehouseCatch } from './ui/WarehouseCatch';
 
-type View = 'dashboard' | 'inventory' | 'assumptions';
+type View = 'overview' | 'stores' | 'warehouse' | 'inventory' | 'results' | 'assumptions';
 const VIEWS: { id: View; label: string }[] = [
-  { id: 'dashboard', label: 'Dashboard' },
+  { id: 'overview', label: 'Network overview' },
+  { id: 'stores', label: 'Store decisions' },
+  { id: 'warehouse', label: 'Warehouse catch' },
   { id: 'inventory', label: 'Inventory' },
-  { id: 'assumptions', label: 'Assumptions & import' },
+  { id: 'results', label: 'Results' },
+  { id: 'assumptions', label: 'Assumptions & data' },
 ];
 
 export default function App() {
   const app = useAppState();
-  const [view, setView] = useState<View>('dashboard');
+  const [view, setView] = useState<View>('overview');
   const [filters, setFilters] = useState<Filters>(EMPTY_FILTERS);
   const [openId, setOpenId] = useState<string | null>(null);
 
   const categories = useMemo(() => [...new Set(app.records.map((r) => r.category))].sort(), [app.records]);
+  const regions = useMemo(() => [...new Set(app.records.map((r) => r.region).filter((x): x is string => !!x))].sort(), [app.records]);
   const filtered = useMemo(() => applyFilters(app.records, app.results, filters), [app.records, app.results, filters]);
-  const openIndex = openId ? app.records.findIndex((r) => r.recordId === openId) : -1;
+  const openIndex = useMemo(() => (openId ? app.records.findIndex((r) => r.recordId === openId) : -1), [openId, app.records]);
   const close = useCallback(() => setOpenId(null), []);
 
   const drill = (exception: ExceptionFilter) => {
     setFilters({ ...filters, exception });
     setView('inventory');
   };
+  const showFilters = view !== 'assumptions' && view !== 'results';
 
   return (
     <div className="app">
@@ -48,13 +56,17 @@ export default function App() {
       </header>
 
       <main className="content">
-        {view !== 'assumptions' && (
-          <FilterBar filters={filters} onChange={setFilters} categories={categories} />
+        {showFilters && (
+          <FilterBar filters={filters} onChange={setFilters} categories={categories} regions={regions}
+            showSite={view === 'overview' || view === 'inventory'} showSearch={view === 'inventory'} />
         )}
-        {view === 'dashboard' && (
-          <Dashboard records={filtered.records} results={filtered.results} totalRecordCount={app.records.length} onDrill={drill} />
+        {view === 'overview' && (
+          <Dashboard records={filtered.records} results={filtered.results} totalRecordCount={app.records.length} settings={app.settings} onDrill={drill} />
         )}
+        {view === 'stores' && <StoreDecisions records={filtered.records} results={filtered.results} settings={app.settings} onOpen={setOpenId} />}
+        {view === 'warehouse' && <WarehouseCatch records={filtered.records} results={filtered.results} settings={app.settings} onOpen={setOpenId} />}
         {view === 'inventory' && <InventoryExplorer records={filtered.records} results={filtered.results} onOpen={setOpenId} />}
+        {view === 'results' && <Results records={app.records} results={app.results} />}
         {view === 'assumptions' && <AssumptionsImport app={app} />}
       </main>
 
