@@ -9,6 +9,21 @@ decisions that look economically inferior.
 **All data in this project is synthetic.** Recommendations are advisory and
 modeled uplift is not realized savings.
 
+## Last check (MVP, `check.html`)
+
+A narrower second product next to the v4 app: one last look at cartons booked for a mixed liquidation lot. Code is in `src/check/`; it reuses v4's data generator, age decay and demand index. v4 is unchanged at `index.html`.
+
+- **Check cartons:** the item list decides which cartons are worth opening. Scan an item, confirm count and condition, and compare a mixed lot, a sorted lot, the best outlet and the best regular store on net dollars per unit.
+- **Pulled items:** sell sorted lots, ship store items, record real sale prices.
+- **Results:** recovery with and without the check, stress tests, break-even calculator, and which signs paid off.
+- **Rules:** every assumption, plus your own signs.
+
+The rule (`src/check/engine.ts`): start from the mixed lot, then try sorted lot, outlet, regular store. A later option wins only if it nets at least $8 more per unit. A store's chance to sell = its own room (8-week sales pace x 6 weeks - stock on hand, divided by units) x an assumed repeat-sale chance, capped at 90%. Stock already promised to a store uses up its room. Vendor rules override the money.
+
+**All prices, costs, chances, vendor rules and the slip rate are invented placeholders.** The modeled gain falls by roughly three quarters if mixed-lot buyers already pay 12% of retail, so test that first.
+
+Run it with `npm run dev`, then open http://localhost:5173/check.html.
+
 ## Status
 
 | Phase | Scope | State |
