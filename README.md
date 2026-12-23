@@ -42,7 +42,7 @@ The current product direction: one app for the person at a mid-size chain who is
 - **Goods to clear:** suggested lots by category, or pick items by hand.
 - **Lots:** compare off-price, auction, outlet and donation, plus real buyer offers, on what is kept after fees, freight and handling. A last check suggests splitting a lot when that keeps more. Approving freezes the estimate and starting rate.
 - **Results:** record the actual sale and see the change against the starting rate for the same categories, lot by lot.
-- **Assumptions:** every placeholder is editable. A category's own past prices replace the placeholder after 3 lots.
+- **Assumptions:** every number is editable. A category's own past prices replace the starting sale price after 3 lots. The auction fee and off-price freight start from published figures; sale prices are still placeholders. `src/desk/sources.ts` lists the basis and source for each.
 
 Recovery rate = (sale price − fees − freight − handling) ÷ cost of the goods. The retailer (Tarrow & Finch), its buyers and all prices are made up. Data stays in the browser. Code is in `src/desk/`: `model.ts` has the math, `importer.ts` the uploads and `state.ts` the actions.
 

@@ -76,10 +76,11 @@ export interface Assumptions {
   minHistory: number;
 }
 
+/** Which of these rest on a public source, and which are still guesses, is listed in sources.ts. */
 export const DEFAULT_ASSUMPTIONS: Assumptions = {
   exits: {
-    offprice: { pricePct: 27, feePct: 2, feeFixedCents: 0, freightFixedCents: 45000, freightUnitCents: 35, handlingUnitCents: 20, days: 30 },
-    auction: { pricePct: 22, feePct: 10, feeFixedCents: 15000, freightFixedCents: 0, freightUnitCents: 0, handlingUnitCents: 35, days: 21 },
+    offprice: { pricePct: 27, feePct: 2, feeFixedCents: 0, freightFixedCents: 30000, freightUnitCents: 42, handlingUnitCents: 20, days: 30 },
+    auction: { pricePct: 22, feePct: 10, feeFixedCents: 0, freightFixedCents: 0, freightUnitCents: 0, handlingUnitCents: 35, days: 21 },
     outlet: { pricePct: 42, feePct: 28, feeFixedCents: 0, freightFixedCents: 30000, freightUnitCents: 55, handlingUnitCents: 45, days: 90 },
     donation: { pricePct: 4, feePct: 0, feeFixedCents: 0, freightFixedCents: 25000, freightUnitCents: 12, handlingUnitCents: 10, days: 10 },
   },

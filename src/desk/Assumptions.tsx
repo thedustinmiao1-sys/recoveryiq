@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { plural, useDesk } from './ctx';
 import { DEFAULT_ASSUMPTIONS, EXIT_LABEL, EXITS, type Assumptions as A, type ExitId, type ExitRule } from './model';
 import { Head } from './parts';
+import { BASIS_LABEL, SOURCES } from './sources';
 
 const COLS: [keyof ExitRule, string, 'pct' | 'usd' | 'n'][] = [
   ['pricePct', 'Sale price, % of cost', 'pct'], ['feePct', 'Fee, % of sale', 'pct'], ['feeFixedCents', 'Fee per lot, $', 'usd'], ['freightFixedCents', 'Freight per shipment, $', 'usd'],
@@ -31,8 +32,8 @@ export function Assumptions() {
   const set = (f: (x: A) => A, m = 'Assumption changed. Estimates for open lots are updated.') => act((s) => ({ ...s, assumptions: f(s.assumptions) }), m);
   const learned = [...desk.evidence].filter(([, h]) => h.lots >= a.minHistory).sort((x, y) => x[0].localeCompare(y[0]));
   return <>
-    <Head title="What the estimates assume" actions={<button className="btn" disabled={a === DEFAULT_ASSUMPTIONS} onClick={() => set(() => DEFAULT_ASSUMPTIONS, 'Placeholders restored')}>Restore placeholders</button>}>
-      These numbers are placeholders, not market data. Replace them with your own. Sale prices from your past lots take over as soon as there are enough of them.
+    <Head title="What the estimates assume" actions={<button className="btn" disabled={a === DEFAULT_ASSUMPTIONS} onClick={() => set(() => DEFAULT_ASSUMPTIONS, 'Starting numbers restored')}>Restore starting numbers</button>}>
+      Sale prices are still placeholders, because no reliable public figure for apparel or shoes was found. The auction fee and off-price freight are based on published figures. Replace all of them with your own. Sale prices from your past lots take over as soon as there are enough of them.
     </Head>
     <section className="card flush"><header><h2>Each exit</h2></header><div className="scroll"><table className="edit">
       <thead><tr><th>Exit</th>{COLS.map(([k, l]) => <th key={k} className="num">{l}</th>)}</tr></thead>
@@ -48,5 +49,10 @@ export function Assumptions() {
         {learned.length ? <table><thead><tr><th>Category and exit</th><th className="num">Sale price, % of cost</th></tr></thead><tbody>{learned.map(([k, h]) => { const [c, e] = k.split('|'); return <tr key={k}><td><span className="cap">{c}</span>, {EXIT_LABEL[e as ExitId].toLowerCase()}<small>{plural(h.lots, 'lot')}</small></td><td className="num">{(h.pct * 100).toFixed(1)}%</td></tr>; })}</tbody></table> : <p className="empty">Nothing yet.</p>}
       </section>
     </div>
+    <section className="card flush"><header><h2>Where the starting numbers come from</h2></header><div className="scroll"><table className="sources">
+      <thead><tr><th>Number</th><th>Basis</th><th>What was found</th></tr></thead>
+      <tbody>{SOURCES.map((s) => <tr key={s.what}><td><b>{s.what}</b><small>{s.value}</small></td><td>{BASIS_LABEL[s.basis]}</td>
+        <td>{s.note}{s.links.length > 0 && <small>{s.links.map((l, k) => <span key={l.url}>{k > 0 && ', '}<a href={l.url} target="_blank" rel="noreferrer">{l.label}</a></span>)}</small>}</td></tr>)}</tbody>
+    </table></div><p className="fine source-note">Checked December 23, 2026. This describes the starting numbers, not any you have changed.</p></section>
   </>;
 }
