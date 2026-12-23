@@ -145,3 +145,4 @@ body:has(.tray) .toast { bottom: 100px; }
   .rates button { grid-template-columns: minmax(0, 1fr) 58px; } .rates .track { grid-column: 1 / -1; grid-row: 2; height: 12px; } .lots a { grid-template-columns: minmax(0, 1fr) auto; } .lots a > span:first-child { grid-column: 1 / -1; }
   .dumb button { grid-template-columns: minmax(0, 1fr) auto; gap: 8px 14px; } .plot { grid-column: 1 / -1; grid-row: 2; }
 }
+.sources td { vertical-align: top; } .sources td:last-child { max-width: 70ch; } .source-note { padding: 12px 20px; }

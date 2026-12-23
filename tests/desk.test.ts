@@ -37,8 +37,8 @@ describe('scorecard', () => {
 describe('exit comparison', () => {
   it('works out the auction net by hand', () => {
     const e = estimate([item({ category: 'Unlisted' })], 'auction', desk());
-    // $20,000 cost × 22% = $4,400; 10% fee + $150; $0.35 × 1,000 handling; buyer pays freight
-    expect([e.grossCents, e.feeCents, e.freightCents, e.handlingCents, e.keepCents]).toEqual([440000, 59000, 0, 35000, 346000]);
+    // $20,000 cost × 22% = $4,400; 10% fee; $0.35 × 1,000 handling; buyer pays freight
+    expect([e.grossCents, e.feeCents, e.freightCents, e.handlingCents, e.keepCents]).toEqual([440000, 44000, 0, 35000, 361000]);
   });
   it('switches from the placeholder to history at the minimum number of lots', () => {
     const three = [sale({}), sale({}), sale({})];
