@@ -36,13 +36,28 @@ Run it with `npm run dev`, then open http://localhost:5173/check.html.
 
 ## Recovery desk (`desk.html`)
 
-The current product direction: one app for the person at a mid-size chain who is judged on recovery from unsold goods. It opens at `/desk.html`. v4 (`index.html`) and last check (`check.html`) stay as separate demos.
+The current product, and the one place the earlier prototypes come together: a decision layer between "we are getting rid of this" and "it is gone". It sits on top of the retailer's current systems and works from spreadsheets. It opens at `/desk.html`. v4 (`index.html`) and last check (`check.html`) stay as separate demos.
 
-- **Scorecard:** upload past liquidation sales (CSV, or cells pasted from Excel), match the columns, and see the recovery rate by category, buyer, exit and lot. This is the starting rate.
-- **Goods to clear:** suggested lots by category, or pick items by hand.
-- **Lots:** compare off-price, auction, outlet and donation, plus real buyer offers, on what is kept after fees, freight and handling. A last check suggests splitting a lot when that keeps more. Approving freezes the estimate and starting rate.
-- **Results:** record the actual sale and see the change against the starting rate for the same categories, lot by lot.
-- **Assumptions:** every number is editable. A category's own past prices replace the starting sale price after 3 lots. The auction fee and off-price freight start from published figures; sale prices are still placeholders. `src/desk/sources.ts` lists the basis and source for each.
+The weekly round, on the **This week** screen:
+
+1. **Bring in:** upload the goods headed for liquidation. See Data cleanup agent below for messy files.
+2. **Rescue** (from last check and the warehouse demo): finds items worth more back in stores that still sell them. See below.
+3. **Choose exits** (Goods to clear, Lots): suggested lots by category, or pick items by hand. Compare off-price, auction, outlet and donation, plus real buyer offers, on what is kept after fees, freight and handling. Suggests splitting a lot when that keeps more.
+4. **Approve** (from v4): goods at or above a cost limit ($15,000 to start), and any choice that passes over the best exit, wait for a second person, who can approve, pick another exit with a reason, or send it back with a note. Nobody approves their own request. Every change, including undone ones, goes on the decision record.
+5. **Record results:** what each lot or rescue really earned, against the starting rate or the estimated liquidation value. Later estimates learn from it.
+
+Supporting screens: **Scorecard** (past sales and the starting rate) and **Assumptions** (every number is editable). A category's own past prices replace the starting sale price after 3 lots. The auction fee and off-price freight start from published figures; sale prices are still placeholders. `src/desk/sources.ts` lists the basis and source for each.
+
+### Rescue
+
+Per unit: `chance × store price after markdowns + (1 − chance) × (liquidation later − second trip) − cost to send back`, against what the same unit would keep in its best liquidation exit plus a knock-on discount, because buyers pay less once the best pieces are gone. `src/desk/rescue.ts` has the math.
+
+- Needs three columns: store price today, units sold in the last 8 weeks, units still in stores. An item without them is listed as not checked, never guessed.
+- Suggests only as many units as stores have room for (recent pace × 6 weeks − stock). The rest of the line carries on to a lot.
+- Shows the share of units that must sell for it to pay. The assumed 50% is a guess until 3 rescues are finished, then the real share is used.
+- Its result is compared with an estimate, because the liquidation sale never happened. Results keeps it apart from the lots for that reason.
+
+Not brought over: v4's store, sales, director and VP screens, warehouse receiving and send-back lists; last check's carton-by-carton scanning and "signs"; the warehouse demo's flat-price pallet comparison.
 
 - **Data cleanup agent:** on either upload, "Clean up with Claude" reads a messy export and proposes which column is which, whether costs are per unit or per lot, and which standard name each category, exit and condition belongs to. See below.
 
@@ -63,7 +78,7 @@ Limits: a category typed once above a group of rows is not filled down, two-row 
 
 Recovery rate = (sale price − fees − freight − handling) ÷ cost of the goods. The retailer (Tarrow & Finch), its buyers and all prices are made up. Data stays in the browser unless someone chooses Clean up with Claude. Code is in `src/desk/`: `model.ts` has the math, `importer.ts` the uploads and `state.ts` the actions.
 
-Known limits: no logins or shared data, .xlsx files must be pasted or saved as CSV, an item line cannot be divided between lots, and a before-and-after change is not proof of cause.
+Known limits: no logins or shared data (the "working as" switch stands in for signing in, and the decision record can be edited in the browser), the approval limit can be avoided by splitting a lot, room is counted across all stores and not per store, .xlsx files must be pasted or saved as CSV, an item line cannot be divided between lots (Rescue can take part of one), and a before-and-after change is not proof of cause.
 
 ## Screens (v4)
 

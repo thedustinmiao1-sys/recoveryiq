@@ -1,5 +1,6 @@
 import { createContext, useContext } from 'react';
 import type { Desk, Item, StartingRate } from './model';
+import type { RescueCall } from './rescue';
 import type { State } from './state';
 
 export interface DeskCtx {
@@ -7,8 +8,12 @@ export interface DeskCtx {
   items: Map<string, Item>;
   desk: Desk;
   start: StartingRate;
-  /** Apply a change and show what happened, with Undo. */
-  act: (f: (s: State) => State, message: string) => void;
+  /** The rescue check for every loose item, and the ones still waiting for a decision. */
+  calls: RescueCall[];
+  todo: RescueCall[];
+  share: { share: number; learnedFrom: number };
+  /** Apply a change and show what happened, with Undo. `log` is the wording kept in the decision record, if it should say more. */
+  act: (f: (s: State) => State, message: string, log?: string) => void;
   say: (message: string) => void;
   go: (hash: string) => void;
 }

@@ -7,7 +7,7 @@ import { Head } from './parts';
 import { addToLot, createLots, freeItems } from './state';
 
 export function Goods() {
-  const { state, items, desk, start, act, go } = useDesk();
+  const { state, items, desk, start, todo, act, go } = useDesk();
   const free = useMemo(() => freeItems(state), [state]);
   const parts = useMemo(() => suggestLots(free, desk), [free, desk]);
   const [picked, setPicked] = useState<Set<string>>(new Set());
@@ -50,6 +50,8 @@ export function Goods() {
     <Head title={`${fmtMoney(cost)} of goods still need an exit`} actions={<>{upload}<button className="btn primary" disabled={!parts.length} onClick={() => { act((s) => createLots(s, parts, today()), `${plural(parts.length, 'lot')} created`); setPicked(new Set()); go('lots'); }}>Create {parts.length === 1 ? 'the' : `all ${parts.length}`} suggested {parts.length === 1 ? 'lot' : 'lots'}</button></>}>
       Sorted into the lots below, they could keep an estimated {fmtMoney(planned)}{gain !== null && <>, which is {fmtMoney(Math.abs(gain))} {gain >= 0 ? 'more' : 'less'} than your starting rate would give</>}.
     </Head>
+
+    {todo.length > 0 && <section className="alert"><div><h2>Check {plural(todo.length, 'item')} for rescue first</h2><p>They look worth {fmtMoney(sum(todo, (c) => c.gainCents))} more back in stores than in these lots.</p></div><button className="btn" onClick={() => go('rescue')}>Open Rescue</button></section>}
 
     <section className="card">
       <header><div><h2>Suggested lots</h2><p className="hint">Grouped by category, because buyers pay less for mixed loads. Brand-restricted goods are kept apart.</p></div></header>

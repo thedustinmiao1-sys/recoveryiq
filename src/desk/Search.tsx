@@ -4,7 +4,7 @@ import { lotStatus } from './model';
 import { Icon } from './parts';
 
 interface Hit { key: string; title: string; sub: string; hash: string }
-const STATUS = { draft: 'Open', sent: 'Waiting for result', done: 'Finished' };
+const STATUS = { draft: 'Open', pending: 'Waiting for approval', sent: 'Waiting for result', done: 'Finished' };
 
 export function Search() {
   const { state, go } = useDesk();
@@ -21,8 +21,9 @@ export function Search() {
       const l = owner.get(i.id);
       out.push({ key: i.id, title: `${i.name}, ${i.brand}`, sub: `${i.sku}, ${l ? `in ${l.name}` : 'not in a lot yet'}`, hash: l ? lotHash(l.id) : 'goods' });
     }
+    for (const r of state.rescues) if (has(`${r.id} ${r.item.sku} ${r.item.name} ${r.item.brand}`)) out.push({ key: r.id, title: `${r.item.name}, ${r.item.brand}`, sub: `${r.id}, going back to stores`, hash: 'rescue' });
     return out.slice(0, 8);
-  }, [q, state.lots, state.goods]);
+  }, [q, state.lots, state.goods, state.rescues]);
   const open = (h?: Hit) => { if (h) { go(h.hash); setQ(''); scrollTo(0, 0); } };
   return (
     <div className="search" onBlur={(e) => { if (!e.currentTarget.contains(e.relatedTarget)) setQ(''); }}>

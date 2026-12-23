@@ -187,7 +187,7 @@ export function ImportDialog({ kind, onClose }: { kind: ImportKind; onClose: () 
             <label><input type="radio" name="mode" checked={!add} onChange={() => setAdd(false)} /> Replace {isSample ? 'the made-up data' : 'what is there now'}</label>
             <label><input type="radio" name="mode" checked={add} onChange={() => setAdd(true)} /> Add to {isSample ? 'the made-up data' : 'what is there now'}</label>
             {kind === 'sales' && !add && state.goodsName === null && state.goods.length > 0 && <label><input type="checkbox" checked={clear} onChange={(e) => setClear(e.target.checked)} /> Also clear the made-up goods and lots, so they do not affect your estimates</label>}
-            {kind === 'goods' && !add && <p className="fine">Open lots will be cleared. Sent and finished lots stay.</p>}
+            {kind === 'goods' && !add && <p className="fine">Open lots will be cleared. Lots waiting for approval, approved or finished stay, and so do rescues.</p>}
           </fieldset>
         </>}
         <footer><button className="btn" onClick={() => { stop.current?.abort(); setBusy(null); setError(''); setFile(null); }}>Back</button>

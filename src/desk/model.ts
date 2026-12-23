@@ -51,6 +51,12 @@ export interface Item {
   location: string;
   /** Exits the brand agreement rules out. */
   barred: ExitId[];
+  /** What the stores that still sell it charge now. Optional, like the two below: without all three, rescue cannot be checked. */
+  priceCents?: number;
+  /** Units those stores sold in the last 8 weeks. */
+  sold8w?: number;
+  /** Units still in those stores. */
+  storeStock?: number;
 }
 
 export interface ExitRule {
@@ -64,6 +70,26 @@ export interface ExitRule {
   days: number;
 }
 
+/** Sending goods back to stores that still sell them, instead of liquidating. */
+export interface RescueRule {
+  /** Weeks a store has to sell what it is sent. */
+  weeks: number;
+  /** % of rescued units that sell in that time, until your own results replace it. */
+  sellPct: number;
+  /** % of today's store price they sell for, after more markdowns. */
+  pricePct: number;
+  /** Pulling, freight back, store receiving and selling, per unit. */
+  backUnitCents: number;
+  /** Bringing an unsold unit back again. */
+  unsoldUnitCents: number;
+  /** Buyers pay less when the best pieces are gone: % added to the liquidation value given up. */
+  knockOnPct: number;
+  /** Smallest gain per unit worth acting on. */
+  minGainCents: number;
+  /** Smallest gain for the whole item. A handful of units is not worth picking out. */
+  minItemCents: number;
+}
+
 export interface Assumptions {
   exits: Record<ExitId, ExitRule>;
   /** % knocked off off-price and auction bids when a lot mixes categories. */
@@ -74,6 +100,7 @@ export interface Assumptions {
   outletSpace: number;
   /** Past lots needed in a category and exit before history replaces the placeholder. */
   minHistory: number;
+  rescue: RescueRule;
 }
 
 /** Which of these rest on a public source, and which are still guesses, is listed in sources.ts. */
@@ -89,6 +116,7 @@ export const DEFAULT_ASSUMPTIONS: Assumptions = {
   damagedPct: 35,
   outletSpace: 5000,
   minHistory: 3,
+  rescue: { weeks: 6, sellPct: 50, pricePct: 70, backUnitCents: 650, unsoldUnitCents: 250, knockOnPct: 10, minGainCents: 500, minItemCents: 10000 },
 };
 
 /** Placeholder: how each category sells relative to the exit's average. Unknown categories use 1. */
@@ -144,6 +172,9 @@ export interface Decision {
   reason: string;
   bestKey: string;
   followedBest: boolean;
+  /** Who chose the exit and who signed it off. The same person when no approval was needed. */
+  by?: string;
+  approvedBy?: string;
 }
 
 export interface Actual {
@@ -162,11 +193,15 @@ export interface Lot {
   itemIds: string[];
   createdOn: string;
   offers: Offer[];
+  /** Waiting for approval. The estimate is frozen when it is sent, so the approver sees what the sender saw. */
+  proposal?: Decision | null;
+  /** Why an approver sent it back. Cleared when it is sent again. */
+  sentBack?: string;
   decision: Decision | null;
   actual: Actual | null;
 }
-export type LotStatus = 'draft' | 'sent' | 'done';
-export const lotStatus = (l: Lot): LotStatus => (l.actual ? 'done' : l.decision ? 'sent' : 'draft');
+export type LotStatus = 'draft' | 'pending' | 'sent' | 'done';
+export const lotStatus = (l: Lot): LotStatus => (l.actual ? 'done' : l.decision ? 'sent' : l.proposal ? 'pending' : 'draft');
 
 type Costed = Pick<PastSale, 'grossCents' | 'feeCents' | 'freightCents' | 'handlingCents'>;
 export const kept = (s: Costed) => s.grossCents - s.feeCents - s.freightCents - s.handlingCents;

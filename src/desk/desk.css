@@ -154,3 +154,16 @@ body:has(.tray) .toast { bottom: 100px; }
   .dumb button { grid-template-columns: minmax(0, 1fr) auto; gap: 8px 14px; } .plot { grid-column: 1 / -1; grid-row: 2; }
 }
 .sources td { vertical-align: top; } .sources td:last-child { max-width: 70ch; } .source-note { padding: 12px 20px; }
+
+/* This week, Rescue and Approvals */
+.who { display: flex; align-items: center; gap: 10px; font-size: 14px; white-space: nowrap; } .who select { min-height: 40px; max-width: 270px; }
+.steps { list-style: none; margin: 0; padding: 0; display: grid; gap: 10px; } .steps li { display: grid; grid-template-columns: 34px 128px minmax(0, 1fr) auto; gap: 16px; align-items: center; padding: 16px 20px; } .steps .btn { min-width: 146px; }
+.steps .n { display: grid; place-items: center; width: 34px; height: 34px; border-radius: 50%; background: var(--line-2); font-weight: 600; } .steps .step { font-weight: 600; color: var(--ink-2); } .steps b { font-size: 17px; letter-spacing: -.01em; }
+.steps .next { border-color: var(--accent); box-shadow: inset 0 0 0 1px var(--accent); } .steps .next .n { background: var(--accent); color: #fff; } .steps .next .step { color: var(--accent); }
+.hero-facts.added { grid-template-columns: repeat(2, minmax(0, 1fr)); padding: 4px 0 14px; align-items: start; }
+.rescues { display: grid; gap: 12px; } .rescues article { display: grid; grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr) 190px; gap: 14px 28px; align-items: start; } .rescues article > div { display: grid; gap: 8px; } .rescues p { font-size: 14px; }
+.r-bars { display: grid; gap: 6px; } .r-bars .vs { grid-template-columns: 128px minmax(0, 1fr) 62px; } .r-act { justify-items: stretch; } .rescues .r-act > p { font-size: 26px; line-height: 1.1; letter-spacing: -.02em; } .r-act .link { justify-self: start; } .r-act .btn { width: 100%; } .r-act select { width: 100%; } .r-units { display: flex; align-items: center; justify-content: space-between; gap: 10px; font-size: 14px; color: var(--ink-2); } .r-units input { width: 100px; text-align: right; }
+.ap { display: grid; grid-template-columns: minmax(0, 1.7fr) minmax(0, 1fr) minmax(0, 1fr) 210px; gap: 18px; align-items: center; padding: 16px 20px; } .ap > .btn { justify-self: end; } .ap > .actions { justify-content: flex-end; flex-wrap: nowrap; } .ap-turn { display: grid; gap: 8px; } .ap-turn select { width: 100%; }
+.ex-name em.req { color: var(--accent); } .back-form { display: grid; gap: 8px; }
+@media (max-width: 1080px) { .ap { grid-template-columns: minmax(0, 1fr) auto; } .ap > :first-child { grid-column: 1 / -1; } .rescues article { grid-template-columns: repeat(2, minmax(0, 1fr)); } .rescues article > div:first-child { grid-column: 1 / -1; } }
+@media (max-width: 600px) { .steps li { grid-template-columns: 34px minmax(0, 1fr); gap: 8px 12px; } .steps li > :nth-child(n+3) { grid-column: 1 / -1; } .steps .btn { width: 100%; } .rescues article, .ap, .hero-facts.added { grid-template-columns: minmax(0, 1fr); } .ap .num { text-align: left; } .ap > .btn, .ap > .actions { justify-self: start; } .top { flex-direction: column; align-items: stretch; } .search { flex: none; } .who > span { display: none; } .who select { max-width: none; width: 100%; } }

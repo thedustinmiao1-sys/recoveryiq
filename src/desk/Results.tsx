@@ -4,16 +4,25 @@ import { cents, fmtDate, lotHash, plural, useDesk } from './ctx';
 import { toCsv } from './importer';
 import { EXIT_LABEL, kept, lotStatus, outcomes, totals } from './model';
 import { Head } from './parts';
+import { rescueOutcomes, rescueStatus } from './rescue';
 
 export function Results() {
   const { state, items, go } = useDesk();
   const xs = useMemo(() => outcomes(state.lots, items), [state.lots, items]);
   const waiting = state.lots.filter((l) => lotStatus(l) === 'sent');
   const t = totals(xs);
+  const rs = useMemo(() => rescueOutcomes(state.rescues), [state.rescues]);
+  const moving = state.rescues.filter((r) => rescueStatus(r) === 'moving').length;
+  const saved = rs.reduce((n, r) => n + r.liftCents, 0);
+  const rescued = (rs.length > 0 || moving > 0) && <section className="card">
+    <header><h2>{rs.length ? `${plural(rs.length, 'finished rescue')} kept ${fmtMoney(Math.abs(saved))} ${saved >= 0 ? 'more' : 'less'} than estimated liquidation` : 'Rescues'}</h2><button className="btn" onClick={() => go('rescue')}>{moving ? `${plural(moving, 'result')} still to record` : 'Open Rescue'}</button></header>
+    <p className="hint">Not added to the figure above. Those goods were never liquidated, so what they would have kept is an estimate.</p>
+    {rs.length > 0 && <div className="scroll"><table><thead><tr><th>Item</th><th className="num">Units sold</th><th className="num">Kept</th><th className="num">Difference</th></tr></thead>
+      <tbody>{rs.map(({ rescue: r, keptCents, liftCents }) => <tr key={r.id}><td><b>{r.item.name}</b><small>{r.id}, {fmtDate(r.actual!.date)}</small></td><td className="num">{r.actual!.soldUnits} of {r.units}</td><td className="num">{fmtMoney(keptCents)}<small>{fmtMoney(r.altCents)} if liquidated</small></td><td className={`num ${liftCents >= 0 ? 'good' : 'bad'}`}><b>{fmtSignedMoney(liftCents)}</b></td></tr>)}</tbody></table></div>}</section>;
   const wait = waiting.length > 0 && <section className="card"><header><h2>Waiting for a result</h2></header><ul className="leads">
     {waiting.map((l) => <li key={l.id}><button onClick={() => go(lotHash(l.id))}><b>{l.name}</b><span>{EXIT_LABEL[l.decision!.exit]}, approved {fmtDate(l.decision!.on)}. Estimated to keep {fmtMoney(l.decision!.estKeepCents)}. Record the result.</span></button></li>)}</ul></section>;
 
-  if (!xs.length) return <><Head title="No results yet" actions={<button className="btn primary" onClick={() => go('lots')}>Go to lots</button>}>Approve an exit for a lot, then record what it really earned. The change against your starting rate appears here.</Head>{wait}</>;
+  if (!xs.length) return <><Head title="No results yet" actions={<button className="btn primary" onClick={() => go('lots')}>Go to lots</button>}>Approve an exit for a lot, then record what it really earned. The change against your starting rate appears here.</Head>{wait}{rescued}</>;
 
   const top = Math.max(0.01, ...xs.flatMap((x) => [x.rate, x.startRate, x.estRate])) * 1.05;
   const at = (r: number) => `${(Math.max(0, r) / top) * 100}%`;
@@ -52,6 +61,6 @@ export function Results() {
         })}
       </div>
     </section>
-    {wait}
+    {wait}{rescued}
   </>;
 }

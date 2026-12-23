@@ -3,7 +3,8 @@ import Papa from 'papaparse';
 import type { Condition, ExitId, Item, PastSale } from './model';
 
 export type ImportKind = 'sales' | 'goods';
-export interface FieldDef { id: string; label: string; required: boolean; names: string[] }
+/** `early` fields claim a loosely matching column first, so "Units sold" is not taken for the units on hand. */
+export interface FieldDef { id: string; label: string; required: boolean; names: string[]; early?: boolean }
 
 export const FIELDS: Record<ImportKind, FieldDef[]> = {
   sales: [
@@ -29,12 +30,15 @@ export const FIELDS: Record<ImportKind, FieldDef[]> = {
     { id: 'condition', label: 'Condition', required: false, names: ['condition', 'grade'] },
     { id: 'location', label: 'Location', required: false, names: ['location', 'dc', 'warehouse', 'site', 'location id'] },
     { id: 'barred', label: 'Exits the brand rules out', required: false, names: ['not allowed', 'restrictions', 'restricted exits', 'barred', 'brand restriction'] },
+    { id: 'price', label: 'Store price today', required: false, early: true, names: ['store price', 'current price', 'current ticket', 'price today'] },
+    { id: 'sold8w', label: 'Units sold in stores, last 8 weeks', required: false, early: true, names: ['units sold', 'sold last 8 weeks', 'sold 8 weeks', '8 week sales', 'sold 8wk'] },
+    { id: 'storeStock', label: 'Units still in stores', required: false, early: true, names: ['store stock', 'units in stores', 'store on hand', 'in stores'] },
   ],
 };
 
 export const TEMPLATE: Record<ImportKind, string> = {
   sales: 'Lot ID,Sale date,Category,Exit,Buyer,Units,Total cost,Sale price,Fees,Freight,Handling\nEX-1,2026-03-04,Shoes,Auction,Example Auctions,1200,26400,5900,590,300,420\nEX-2,2026-03-18,Home,Off-price,Example Closeouts,900,17100,3300,0,765,180\n',
-  goods: 'SKU,Description,Brand,Category,Condition,Location,Units,Unit cost,Not allowed\nEX-100,Leather ankle boot,Example Brand,Shoes,New,Main DC,240,42.00,\nEX-101,Leather satchel,Example Brand,Handbags,New,Main DC,110,58.00,auction; off-price\n',
+  goods: 'SKU,Description,Brand,Category,Condition,Location,Units,Unit cost,Not allowed,Store price today,Units sold last 8 weeks,Units in stores\nEX-100,Leather ankle boot,Example Brand,Shoes,New,Main DC,240,42.00,,84.00,160,40\nEX-101,Leather satchel,Example Brand,Handbags,New,Main DC,110,58.00,auction; off-price,129.00,20,35\n',
 };
 
 /** `rowNums` are the row numbers a person sees in their spreadsheet, for messages about a row. */
@@ -74,7 +78,7 @@ export function guessColumns(kind: ImportKind, headers: string[]): Record<string
   const used = new Set<number>();
   const map: Record<string, number> = {};
   for (const f of FIELDS[kind]) map[f.id] = -1;
-  for (const exact of [true, false]) for (const f of FIELDS[kind]) {
+  for (const exact of [true, false]) for (const f of exact ? FIELDS[kind] : [...FIELDS[kind]].sort((a, b) => Number(!!b.early) - Number(!!a.early))) {
     if (map[f.id] >= 0) continue;
     for (const n of f.names) {
       const i = hs.findIndex((h, k) => !used.has(k) && (exact ? h === n : ` ${h} `.includes(` ${n} `)));
@@ -248,6 +252,7 @@ export function importSales(sheet: Sheet, map: Record<string, number>, stamp: st
 export function importGoods(sheet: Sheet, map: Record<string, number>, stamp: string, c: Choices = defaultChoices('goods')): ImportResult<Item> {
   const rows: Item[] = [], rejected: Rejected[] = [], warnings: string[] = [];
   const odd = new Set<string>(), rules = new Set<string>();
+  let unread = 0;
   sheet.rows.forEach((r, k) => {
     const row = sheet.rowNums[k];
     const get = reader(map, r, row, c);
@@ -267,12 +272,19 @@ export function importGoods(sheet: Sheet, map: Record<string, number>, stamp: st
     if (!condition) odd.add(get('condition'));
     const barred = new Set<ExitId>();
     for (const part of get('barred').split(/[;,|/]/).filter((x) => x.trim())) { const e = toExit(part); if (e === 'other') rules.add(part.trim()); else barred.add(e); }
-    rows.push({ id: `${stamp}-${row}`, sku: get('sku') || `Row ${row}`, name, brand: get('brand') || 'Not given', category, condition: condition ?? 'new', units, unitCostCents: c.costIs === 'total' ? Math.round(cost / units) : cost, location: get('location') || 'Not given', barred: [...barred] });
+    // Only the rescue check uses these, so a gap or a typo never costs the row.
+    const count = (id: string) => { const v = get(id) ? quantity(get(id)) : undefined; if (Number.isNaN(v)) { unread++; return undefined; } return v; };
+    let price = amount(get('price')) ?? undefined;
+    if (price !== undefined && !(price > 0)) { unread++; price = undefined; }
+    rows.push({ priceCents: price, sold8w: count('sold8w'), storeStock: count('storeStock'), id: `${stamp}-${row}`, sku: get('sku') || `Row ${row}`, name, brand: get('brand') || 'Not given', category, condition: condition ?? 'new', units, unitCostCents: c.costIs === 'total' ? Math.round(cost / units) : cost, location: get('location') || 'Not given', barred: [...barred] });
   });
   const list = (xs: Set<string>) => [...xs].slice(0, 5).map((x) => `“${x}”`).join(', ') + (xs.size > 5 ? ` and ${xs.size - 5} more` : '');
   if (!(map.condition >= 0)) warnings.push('No condition column, so everything is treated as new.');
   if (odd.size) warnings.push(`Conditions I do not recognise are treated as new: ${list(odd)}.`);
   if (!(map.barred >= 0)) warnings.push('No column for brand restrictions, so every exit will be offered.');
+  const absent = (['price', 'sold8w', 'storeStock'] as const).filter((id) => !(map[id] >= 0));
+  if (absent.length) warnings.push(`No ${absent.map((id) => FIELDS.goods.find((f) => f.id === id)!.label.toLowerCase()).join('; no ')}. The rescue check needs all three, so these goods go straight to lots.`);
+  if (unread) warnings.push(`${unread} store ${unread === 1 ? 'figure' : 'figures'} could not be read. Those items cannot be checked for rescue.`);
   if (rules.size) warnings.push(`Brand restrictions I could not read, so they are not enforced: ${list(rules)}.`);
   return { rows, rejected, warnings, check: null };
 }

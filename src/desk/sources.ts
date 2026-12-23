@@ -35,5 +35,5 @@ export const SOURCES: Source[] = [
     ],
   },
   { what: 'Auction freight', value: '$0, the buyer pays', basis: 'check', note: 'B-Stock says either side may pay, depending on the lot.', links: [{ label: 'B-Stock shipping FAQ', url: 'https://bstock.com/faq/seller-faq/seller-shipping/who-pays-shipping-is-it-included-in-the-purchase-price/' }] },
-  { what: 'Everything else', value: 'Outlet, donation, off-price fee, handling, days, and the category, condition and mixed-lot adjustments', basis: 'guess', note: 'No public figure was used. Your own records are the right source.', links: [] },
+  { what: 'Everything else', value: 'Rescue, outlet, donation, off-price fee, handling, days, and the category, condition and mixed-lot adjustments', basis: 'guess', note: 'No public figure was used. Your own records are the right source.', links: [] },
 ];

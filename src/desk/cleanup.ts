@@ -36,6 +36,7 @@ const MEANING: Record<ImportKind, Record<string, string>> = {
   goods: {
     name: 'what the item is', category: 'the kind of goods, such as a department', units: 'number of pieces on hand', cost: 'what the retailer paid. Never the retail or ticket price', sku: 'item number or UPC',
     brand: 'brand or vendor', condition: 'new, worn, damaged and so on', location: 'where the goods are', barred: 'ways of selling the brand does not allow',
+    price: 'what stores charge for it today, after markdowns. Never the original retail price', sold8w: 'units that stores sold in the last 8 weeks. No other period', storeStock: 'units still in stores, separate from the units being cleared',
   },
 };
 

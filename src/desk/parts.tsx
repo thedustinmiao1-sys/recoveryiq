@@ -4,7 +4,7 @@ import type { Estimate } from './model';
 
 const PATHS = {
   scorecard: 'M4 20V11M10 20V4M16 20v-7M21 20H3', goods: 'M3 8l9-5 9 5v8l-9 5-9-5zM3 8l9 5 9-5M12 13v8', lots: 'M4 5h16M4 12h16M4 19h10',
-  results: 'M4 12l5 5L20 6', assumptions: 'M4 7h9M17 7h3M4 17h3M11 17h9M15 5v4M9 15v4', search: 'M10.5 17a6.5 6.5 0 100-13 6.5 6.5 0 000 13zM20 20l-4.8-4.8',
+  results: 'M4 12l5 5L20 6', week: 'M4 6h16v14H4zM4 10h16M8 3v4M16 3v4', rescue: 'M9 14l-5-5 5-5M4 9h10a6 6 0 010 12h-3', approvals: 'M12 3l7 3v5c0 5-3 8-7 10-4-2-7-5-7-10V6zM9 12l2 2 4-4', assumptions: 'M4 7h9M17 7h3M4 17h3M11 17h9M15 5v4M9 15v4', search: 'M10.5 17a6.5 6.5 0 100-13 6.5 6.5 0 000 13zM20 20l-4.8-4.8',
   close: 'M6 6l12 12M18 6L6 18', back: 'M14 6l-6 6 6 6',
 } as const;
 export type IconName = keyof typeof PATHS;

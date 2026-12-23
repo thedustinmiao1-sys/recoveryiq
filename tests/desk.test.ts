@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { guessColumns, importGoods, importSales, isoDate, money, readSheet, TEMPLATE, toCsv } from '../src/desk/importer';
 import { bestOf, bestSplit, breakdown, buildEvidence, compare, DEFAULT_ASSUMPTIONS, estimate, findGaps, itemCost, kept, outcomes, score, startingRate, startRateFor, suggestLots, sum, totals, walkAway, type Desk, type Item, type PastSale } from '../src/desk/model';
-import { addOffer, addToLot, approve, createLots, freeItems, freshState, outletUsed, putGoods, putSales, record, removeFromLot, reopen, splitLot, toggleExcluded, type State } from '../src/desk/state';
+import { rescueCall, rescueCalls, rescueOutcomes, sellShare } from '../src/desk/rescue';
+import { addOffer, addToLot, approveLot, approveRescue, chooseExit, createLots, freeItems, freshState, outletUsed, overrideLot, passItem, putBack, putGoods, putSales, record, recordRescue, rejectRescue, removeFromLot, reopen, rescueItem, sendBack, setApprovalLimit, splitLot, toggleExcluded, upgrade, withdraw, type State } from '../src/desk/state';
 
 const sale = (o: Partial<PastSale>): PastSale => ({ id: 'x', lot: 'x', date: null, category: 'Shoes', buyer: 'B', exit: 'auction', units: 100, costCents: 100000, grossCents: 30000, feeCents: 3000, freightCents: 2000, handlingCents: 5000, ...o });
 const item = (o: Partial<Item>): Item => ({ id: 'i', sku: 's', name: 'n', brand: 'b', category: 'Shoes', condition: 'new', units: 1000, unitCostCents: 2000, location: 'DC', barred: [], ...o });
@@ -92,10 +93,10 @@ describe('workflow', () => {
   });
   it('freezes the starting rate and estimate when an exit is approved', () => {
     let s = freshState();
-    const lot = s.lots.find((l) => !l.decision)!;
+    const lot = s.lots.find((l) => !l.decision && !l.proposal)!;
     const goods = lot.itemIds.map((i) => mapOf(s).get(i)!);
     const best = bestOf(compare(goods, deskOf(s)))!;
-    s = approve(s, lot.id, best, best, startingRate(s.sales, 3), '', '2026-12-23');
+    s = chooseExit({ ...s, approvalCents: Infinity }, lot.id, best, best, startingRate(s.sales, 3), '', '2026-12-23');
     const frozen = s.lots.find((l) => l.id === lot.id)!.decision;
     s = toggleExcluded(s, s.sales[0].id);
     expect(s.lots.find((l) => l.id === lot.id)!.decision).toEqual(frozen);
@@ -107,7 +108,7 @@ describe('workflow', () => {
   });
   it('drops old offers when the contents change, and splits without losing items', () => {
     let s = freshState();
-    const lot = s.lots.find((l) => !l.decision)!;
+    const lot = s.lots.find((l) => !l.decision && !l.proposal)!;
     s = addOffer(s, lot.id, { buyer: 'B', exit: 'auction', priceCents: 1, feePct: 0, freight: 'us' });
     expect(removeFromLot(s, lot.id, [lot.itemIds[0]]).lots.find((l) => l.id === lot.id)!.offers).toEqual([]);
     const parts = bestSplit(lot.itemIds.map((i) => mapOf(s).get(i)!), deskOf(s))!.parts;
@@ -125,12 +126,118 @@ describe('workflow', () => {
     const s = freshState();
     expect(putSales(s, [sale({})], 'f', false, true)).toMatchObject({ goods: [], lots: [], salesName: 'f' });
     const g = putGoods(s, [item({ id: 'new' })], 'f', false);
-    expect(g.lots.every((l) => l.decision)).toBe(true);
+    expect(g.lots.every((l) => l.decision || l.proposal)).toBe(true);
     expect(outcomes(g.lots, mapOf(g)).length).toBe(5);
   });
 });
 
+describe('rescue', () => {
+  const it0 = item({ category: 'Unlisted', units: 200, priceCents: 6000, sold8w: 160, storeStock: 20 });
+  it('works out one unit by hand', () => {
+    // Room: 160/8 × 6 − 20 = 100. Auction keeps 2000 × 22% × 90% − 35 = 361 a unit.
+    const c = rescueCall(it0, 'auction', desk(), 0.5);
+    // In stores: 50% × 4200 + 50% × (361 − 250) − 650 = 1505.5. Given up: 361 × 1.1 = 397.1
+    expect([c.units, c.keepCents, c.altCents, c.worthIt]).toEqual([100, 150550, 39710, true]);
+    const at = rescueCall(it0, 'auction', desk(), c.breakEven);
+    expect(Math.abs(at.gainCents)).toBeLessThanOrEqual(1);
+  });
+  it('does not guess when store figures are missing, and never sends damaged goods back', () => {
+    expect(rescueCall(item({}), 'auction', desk(), 0.5)).toMatchObject({ checked: false, worthIt: false });
+    expect(rescueCall({ ...it0, condition: 'damaged' }, 'auction', desk(), 0.5).worthIt).toBe(false);
+    expect(rescueCall({ ...it0, sold8w: 0, storeStock: 0 }, 'auction', desk(), 0.5)).toMatchObject({ checked: true, units: 0 });
+  });
+  it('shares store room between lines of the same item', () => {
+    const xs = rescueCalls([{ ...it0, id: 'a', units: 70 }, { ...it0, id: 'b', units: 70 }], () => 'auction', desk(), [], 0.5);
+    expect(xs.map((x) => x.units)).toEqual([70, 30]);
+  });
+  const withItem = (): State => ({ ...freshState(), goods: [...freshState().goods, { ...it0, id: 'r' }], rescues: [] });
+  const n = { units: 100, keepCents: 150550, altCents: 39710, altExit: 'auction' as const, chance: 0.5, breakEven: 0.2 };
+  it('splits a line and puts it back without losing units', () => {
+    const s = rescueItem(withItem(), 'r', n, '2026-12-23');
+    expect(s.goods.find((i) => i.id === 'r')!.units).toBe(100);
+    expect(s.rescues[0].item.units).toBe(100);
+    expect(putBack(s, s.rescues[0].id).goods.find((i) => i.id === 'r')!.units).toBe(200);
+    expect(rescueItem(withItem(), 'r', { ...n, units: 201 }, 'd').rescues).toHaveLength(0);
+    const all = rescueItem(withItem(), 'r', { ...n, units: 200 }, 'd');
+    expect(all.goods.some((i) => i.id === 'r')).toBe(false);
+    expect(putBack(all, all.rescues[0].id).goods.find((i) => i.id === 'r')!.units).toBe(200);
+    const inLot = createLots(s, [{ name: 'L', itemIds: ['r'] }], 'd');
+    const back = putBack(inLot, s.rescues[0].id);
+    expect(sum(back.goods.filter((i) => i.id.startsWith('r')), (i) => i.units)).toBe(200);
+    expect(new Set(back.goods.map((i) => i.id)).size).toBe(back.goods.length);
+  });
+  it('needs a second person above the limit, and a refusal is remembered', () => {
+    let s = rescueItem({ ...withItem(), approvalCents: 100000 }, 'r', n, 'd');
+    const id = s.rescues[0].id;
+    expect(s.rescues[0].approvedBy).toBeNull();
+    expect(approveRescue(s, id, 'd')).toBe(s);
+    expect(recordRescue(s, id, { date: 'd', soldUnits: 1, salesCents: 1, costCents: 0, leftoverCents: 0 }).rescues[0].actual).toBeNull();
+    s = { ...s, userId: 'manager' };
+    expect(approveRescue(s, id, 'd').rescues[0].approvedBy).toBe('manager');
+    expect(rejectRescue(s, id, 'Wrong season')).toMatchObject({ rescues: [], passed: { r: 'Wrong season' } });
+  });
+  it('measures results against the frozen liquidation figure and learns the share sold', () => {
+    let s = rescueItem(withItem(), 'r', n, 'd');
+    s = recordRescue(s, s.rescues[0].id, { date: 'd', soldUnits: 80, salesCents: 300000, costCents: 70000, leftoverCents: 5000 });
+    expect(rescueOutcomes(s.rescues)[0]).toMatchObject({ keptCents: 235000, liftCents: 235000 - 39710 });
+    expect(sellShare(s.rescues, DEFAULT_ASSUMPTIONS)).toEqual({ share: 0.5, learnedFrom: 0 });
+    expect(sellShare([s.rescues[0], s.rescues[0], s.rescues[0]], DEFAULT_ASSUMPTIONS)).toEqual({ share: 0.8, learnedFrom: 3 });
+  });
+});
+
+describe('approval', () => {
+  const ask = (o: Partial<State> = {}) => {
+    const s0: State = { ...freshState(), approvalCents: 0, ...o };
+    const lot = s0.lots.find((l) => l.name === "Women's knits and layers")!;
+    const xs = compare(lot.itemIds.map((i) => mapOf(s0).get(i)!), deskOf(s0), lot.offers);
+    const start = startingRate(s0.sales, 3);
+    return { id: lot.id, xs, start, s: chooseExit(s0, lot.id, xs[0], xs[0], start, '', 'd') };
+  };
+  const lotOf = (s: State, id: string) => s.lots.find((l) => l.id === id)!;
+  it('stops the sender and people without authority from approving', () => {
+    const { s, id } = ask();
+    expect(lotOf(s, id).decision).toBeNull();
+    expect(approveLot(s, id, 'd')).toBe(s);
+    const byManager = ask({ userId: 'manager' });
+    expect(approveLot(byManager.s, id, 'd')).toBe(byManager.s);
+    expect(lotOf(approveLot({ ...byManager.s, userId: 'director' }, id, 'd'), id).decision).toMatchObject({ by: 'manager', approvedBy: 'director' });
+    expect(setApprovalLimit(s, 5)).toBe(s);
+  });
+  it('locks the lot while it waits, and lets the sender withdraw', () => {
+    const { s, id } = ask();
+    expect(addToLot(s, id, [freeItems(s)[0].id])).toBe(s);
+    expect(lotOf(withdraw(s, id), id).proposal).toBeNull();
+    expect(lotOf(withdraw({ ...s, userId: 'director' }, id), id).proposal).toBeTruthy();
+  });
+  it('asks for a second person when the best exit is passed over, however small the lot', () => {
+    const { s, id, xs, start } = ask({ approvalCents: Infinity });
+    expect(lotOf(s, id).decision).toMatchObject({ by: 'planner', approvedBy: 'planner' });
+    const t = chooseExit(reopen(s, id), id, xs[1], xs[0], start, 'Buyer relationship', 'd');
+    expect(lotOf(t, id)).toMatchObject({ decision: null, proposal: { followedBest: false, reason: 'Buyer relationship' } });
+  });
+  it('lets the approver override or send back with a note', () => {
+    const { s, id, xs, start } = ask();
+    const m: State = { ...s, userId: 'manager' };
+    expect(lotOf(overrideLot(m, id, xs[1], xs[0], start, 'Other', 'd'), id).decision).toMatchObject({ exit: xs[1].exit, by: 'planner', approvedBy: 'manager', followedBest: false });
+    expect(lotOf(sendBack(m, id, 'Get another offer'), id)).toMatchObject({ proposal: null, decision: null, sentBack: 'Get another offer' });
+  });
+  it('opens work saved by the earlier version', () => {
+    const { rescues: _r, passed: _p, log: _l, userId: _u, approvalCents: _a, nextRescue: _n, ...old } = freshState();
+    const { rescue: _x, ...assumptions } = old.assumptions;
+    const s = upgrade({ ...old, assumptions } as unknown as State)!;
+    expect(s).toMatchObject({ rescues: [], passed: {}, log: [], userId: 'planner', assumptions: { rescue: DEFAULT_ASSUMPTIONS.rescue } });
+    expect(passItem(s, 'x', 'y').passed).toEqual({ x: 'y' });
+  });
+});
+
 describe('import', () => {
+  it('reads store figures without mistaking them for units on hand, and keeps the row when one is unreadable', () => {
+    const sheet = readSheet('Description,Dept,Units sold,Qty,Unit cost,Store price,Store stock\nBoot,Shoes,40,100,20,60,5\nClog,Shoes,lots,100,20,60,5');
+    const r = importGoods(sheet, guessColumns('goods', sheet.headers), 'U');
+    expect(r.rows[0]).toMatchObject({ units: 100, sold8w: 40, priceCents: 6000, storeStock: 5 });
+    expect(r.rows[1]).toMatchObject({ units: 100, sold8w: undefined });
+    expect(r.warnings.join()).toContain('1 store figure could not be read');
+  });
   it('reads both templates without changes', () => {
     for (const kind of ['sales', 'goods'] as const) {
       const sheet = readSheet(TEMPLATE[kind]);
