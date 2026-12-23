@@ -9,6 +9,21 @@ decisions that look economically inferior.
 **All data in this project is synthetic.** Recommendations are advisory and
 modeled uplift is not realized savings.
 
+## Last check (MVP, `check.html`)
+
+A narrower second product next to the v4 app: one last look at cartons booked for a mixed liquidation lot. Code is in `src/check/`; it reuses v4's data generator, age decay and demand index. v4 is unchanged at `index.html`.
+
+- **Check cartons:** the item list decides which cartons are worth opening. Scan an item, confirm count and condition, and compare a mixed lot, a sorted lot, the best outlet and the best regular store on net dollars per unit.
+- **Pulled items:** sell sorted lots, ship store items, record real sale prices.
+- **Results:** recovery with and without the check, stress tests, break-even calculator, and which signs paid off.
+- **Rules:** every assumption, plus your own signs.
+
+The rule (`src/check/engine.ts`): start from the mixed lot, then try sorted lot, outlet, regular store. A later option wins only if it nets at least $8 more per unit. A store's chance to sell = its own room (8-week sales pace x 6 weeks - stock on hand, divided by units) x an assumed repeat-sale chance, capped at 90%. Stock already promised to a store uses up its room. Vendor rules override the money.
+
+**All prices, costs, chances, vendor rules and the slip rate are invented placeholders.** The modeled gain falls by roughly three quarters if mixed-lot buyers already pay 12% of retail, so test that first.
+
+Run it with `npm run dev`, then open http://localhost:5173/check.html.
+
 ## Status
 
 | Phase | Scope | State |
@@ -18,6 +33,52 @@ modeled uplift is not realized savings.
 | 3 | Network model: store-to-warehouse freight, send-back cost, high-value flags | Done |
 | 4 | Role-based views, global search, department-store demo data with brand tiers, markdowns, vendors and messy fields | Done |
 | 5 (v4) | Decision workflow: store penny-out scan with a second opinion, warehouse receiving and send-backs, lot builder, sales early warning, Director weekly and VP monthly views, controls with approvals, segregation of duties and an audit trail; full round-trip cost | Done (first pass) |
+
+## Recovery desk (`desk.html`)
+
+The current product, and the one place the earlier prototypes come together: a decision layer between "we are getting rid of this" and "it is gone". It sits on top of the retailer's current systems and works from spreadsheets. It opens at `/desk.html`. v4 (`index.html`) and last check (`check.html`) stay as separate demos.
+
+The weekly round, on the **This week** screen:
+
+1. **Bring in:** upload the goods headed for liquidation. See Data cleanup agent below for messy files.
+2. **Rescue** (from last check and the warehouse demo): finds items worth more back in stores that still sell them. See below.
+3. **Choose exits** (Goods to clear, Lots): suggested lots by category, or pick items by hand. Compare off-price, auction, outlet and donation, plus real buyer offers, on what is kept after fees, freight and handling. Suggests splitting a lot when that keeps more.
+4. **Approve** (from v4): goods at or above a cost limit ($15,000 to start), and any choice that passes over the best exit, wait for a second person, who can approve, pick another exit with a reason, or send it back with a note. Nobody approves their own request. Every change, including undone ones, goes on the decision record.
+5. **Record results:** what each lot or rescue really earned, against the starting rate or the estimated liquidation value. Later estimates learn from it.
+
+Supporting screens: **Scorecard** (past sales and the starting rate) and **Assumptions** (every number is editable). A category's own past prices replace the starting sale price after 3 lots. The auction fee and off-price freight start from published figures; sale prices are still placeholders. `src/desk/sources.ts` lists the basis and source for each.
+
+### Rescue
+
+Per unit: `chance × store price after markdowns + (1 − chance) × (liquidation later − second trip) − cost to send back`, against what the same unit would keep in its best liquidation exit plus a knock-on discount, because buyers pay less once the best pieces are gone. `src/desk/rescue.ts` has the math.
+
+- Needs three columns: store price today, units sold in the last 8 weeks, units still in stores. An item without them is listed as not checked, never guessed.
+- Suggests only as many units as stores have room for (recent pace × 6 weeks − stock). The rest of the line carries on to a lot.
+- Shows the share of units that must sell for it to pay. The assumed 50% is a guess until 3 rescues are finished, then the real share is used.
+- Its result is compared with an estimate, because the liquidation sale never happened. Results keeps it apart from the lots for that reason.
+
+Not brought over: v4's store, sales, director and VP screens, warehouse receiving and send-back lists; last check's carton-by-carton scanning and "signs"; the warehouse demo's flat-price pallet comparison.
+
+- **Data cleanup agent:** on either upload, "Clean up with Claude" reads a messy export and proposes which column is which, whether costs are per unit or per lot, and which standard name each category, exit and condition belongs to. See below.
+
+### Data cleanup agent
+
+Claude proposes, fixed rules check and calculate, a person confirms.
+
+- **Two requests per file** (`cleanup.ts`). First the columns, from the first 30 rows. Then the names the rules do not know, up to 150. Items with no category are sorted from their description.
+- **Claude never supplies an amount.** Its reply can only pick columns that exist and names from a fixed list. `importer.ts` does all the arithmetic. Anything else in the reply is dropped or becomes a question.
+- **Questions block the import** until a person answers: anything Claude was unsure of, any disagreement with an exact column name, and always a switch to per-unit cost or percent fees, because those change every figure.
+- **Gaps are shown, not filled.** Rows with a missing cost or sale price are skipped with a box to type the value in. If the file has a total row, its sale total is compared with the imported rows.
+- **Where it runs** (`claude.ts`). In the published demo, through the viewer's own Claude account after they allow it. A local copy has no Claude, so the button is replaced by a note. There is no scripted stand-in. A customer version needs a small server with its own AI account; only `claude.ts` would change.
+- **Try it:** "Try a messy example" in the upload box loads a made-up file from `messy.ts`.
+
+Automated tests use stand-in replies, so they cover what the app does with a good, bad or hostile reply. They do not measure how accurately Claude reads real files. That needs a set of real exports with known answers.
+
+Limits: a category typed once above a group of rows is not filled down, two-row column headings are not joined, and choices are not remembered for the next file.
+
+Recovery rate = (sale price − fees − freight − handling) ÷ cost of the goods. The retailer (Tarrow & Finch), its buyers and all prices are made up. Data stays in the browser unless someone chooses Clean up with Claude. Code is in `src/desk/`: `model.ts` has the math, `importer.ts` the uploads and `state.ts` the actions.
+
+Known limits: no logins or shared data (the "working as" switch stands in for signing in, and the decision record can be edited in the browser), the approval limit can be avoided by splitting a lot, room is counted across all stores and not per store, .xlsx files must be pasted or saved as CSV, an item line cannot be divided between lots (Rescue can take part of one), and a before-and-after change is not proof of cause.
 
 ## Screens (v4)
 
