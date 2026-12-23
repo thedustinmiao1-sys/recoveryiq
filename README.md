@@ -9,6 +9,21 @@ decisions that look economically inferior.
 **All data in this project is synthetic.** Recommendations are advisory and
 modeled uplift is not realized savings.
 
+## Last check (MVP, `check.html`)
+
+A narrower second product next to the v4 app: one last look at cartons booked for a mixed liquidation lot. Code is in `src/check/`; it reuses v4's data generator, age decay and demand index. v4 is unchanged at `index.html`.
+
+- **Check cartons:** the item list decides which cartons are worth opening. Scan an item, confirm count and condition, and compare a mixed lot, a sorted lot, the best outlet and the best regular store on net dollars per unit.
+- **Pulled items:** sell sorted lots, ship store items, record real sale prices.
+- **Results:** recovery with and without the check, stress tests, break-even calculator, and which signs paid off.
+- **Rules:** every assumption, plus your own signs.
+
+The rule (`src/check/engine.ts`): start from the mixed lot, then try sorted lot, outlet, regular store. A later option wins only if it nets at least $8 more per unit. A store's chance to sell = its own room (8-week sales pace x 6 weeks - stock on hand, divided by units) x an assumed repeat-sale chance, capped at 90%. Stock already promised to a store uses up its room. Vendor rules override the money.
+
+**All prices, costs, chances, vendor rules and the slip rate are invented placeholders.** The modeled gain falls by roughly three quarters if mixed-lot buyers already pay 12% of retail, so test that first.
+
+Run it with `npm run dev`, then open http://localhost:5173/check.html.
+
 ## Status
 
 | Phase | Scope | State |
@@ -18,6 +33,20 @@ modeled uplift is not realized savings.
 | 3 | Network model: store-to-warehouse freight, send-back cost, high-value flags | Done |
 | 4 | Role-based views, global search, department-store demo data with brand tiers, markdowns, vendors and messy fields | Done |
 | 5 (v4) | Decision workflow: store penny-out scan with a second opinion, warehouse receiving and send-backs, lot builder, sales early warning, Director weekly and VP monthly views, controls with approvals, segregation of duties and an audit trail; full round-trip cost | Done (first pass) |
+
+## Recovery desk (`desk.html`)
+
+The current product direction: one app for the person at a mid-size chain who is judged on recovery from unsold goods. It opens at `/desk.html`. v4 (`index.html`) and last check (`check.html`) stay as separate demos.
+
+- **Scorecard:** upload past liquidation sales (CSV, or cells pasted from Excel), match the columns, and see the recovery rate by category, buyer, exit and lot. This is the starting rate.
+- **Goods to clear:** suggested lots by category, or pick items by hand.
+- **Lots:** compare off-price, auction, outlet and donation, plus real buyer offers, on what is kept after fees, freight and handling. A last check suggests splitting a lot when that keeps more. Approving freezes the estimate and starting rate.
+- **Results:** record the actual sale and see the change against the starting rate for the same categories, lot by lot.
+- **Assumptions:** every placeholder is editable. A category's own past prices replace the placeholder after 3 lots.
+
+Recovery rate = (sale price − fees − freight − handling) ÷ cost of the goods. The retailer (Tarrow & Finch), its buyers and all prices are made up. Data stays in the browser. Code is in `src/desk/`: `model.ts` has the math, `importer.ts` the uploads and `state.ts` the actions.
+
+Known limits: no logins or shared data, .xlsx files must be pasted or saved as CSV, an item line cannot be divided between lots, and a before-and-after change is not proof of cause.
 
 ## Screens (v4)
 

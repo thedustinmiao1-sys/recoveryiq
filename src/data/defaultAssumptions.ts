@@ -95,7 +95,7 @@ const DEFAULTS: Record<Condition, Row[]> = {
 };
 
 /** Store odds and prices fall as stock ages: [p multiplier, price multiplier, off-price bid multiplier]. */
-const AGE_DECAY: Record<AgeBand, [number, number, number]> = {
+export const AGE_DECAY: Record<AgeBand, [number, number, number]> = {
   '0_90': [1, 1, 1],
   '91_180': [0.85, 0.9, 0.9],
   '181_365': [0.65, 0.8, 0.75],
