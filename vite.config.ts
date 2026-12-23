@@ -5,6 +5,6 @@ import { defineConfig } from 'vite'
 export default defineConfig({
   base: './',
   plugins: [react()],
-  // Two pages: the full v4 app (index.html) and the last check MVP (check.html).
-  build: { rolldownOptions: { input: ['index.html', 'check.html'] } },
+  // Three pages: the full v4 app (index.html), last check (check.html) and Recovery desk (desk.html).
+  build: { rolldownOptions: { input: ['index.html', 'check.html', 'desk.html'] } },
 })
