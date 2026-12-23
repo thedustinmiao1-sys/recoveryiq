@@ -44,7 +44,24 @@ The current product direction: one app for the person at a mid-size chain who is
 - **Results:** record the actual sale and see the change against the starting rate for the same categories, lot by lot.
 - **Assumptions:** every number is editable. A category's own past prices replace the starting sale price after 3 lots. The auction fee and off-price freight start from published figures; sale prices are still placeholders. `src/desk/sources.ts` lists the basis and source for each.
 
-Recovery rate = (sale price − fees − freight − handling) ÷ cost of the goods. The retailer (Tarrow & Finch), its buyers and all prices are made up. Data stays in the browser. Code is in `src/desk/`: `model.ts` has the math, `importer.ts` the uploads and `state.ts` the actions.
+- **Data cleanup agent:** on either upload, "Clean up with Claude" reads a messy export and proposes which column is which, whether costs are per unit or per lot, and which standard name each category, exit and condition belongs to. See below.
+
+### Data cleanup agent
+
+Claude proposes, fixed rules check and calculate, a person confirms.
+
+- **Two requests per file** (`cleanup.ts`). First the columns, from the first 30 rows. Then the names the rules do not know, up to 150. Items with no category are sorted from their description.
+- **Claude never supplies an amount.** Its reply can only pick columns that exist and names from a fixed list. `importer.ts` does all the arithmetic. Anything else in the reply is dropped or becomes a question.
+- **Questions block the import** until a person answers: anything Claude was unsure of, any disagreement with an exact column name, and always a switch to per-unit cost or percent fees, because those change every figure.
+- **Gaps are shown, not filled.** Rows with a missing cost or sale price are skipped with a box to type the value in. If the file has a total row, its sale total is compared with the imported rows.
+- **Where it runs** (`claude.ts`). In the published demo, through the viewer's own Claude account after they allow it. A local copy has no Claude, so the button is replaced by a note. There is no scripted stand-in. A customer version needs a small server with its own AI account; only `claude.ts` would change.
+- **Try it:** "Try a messy example" in the upload box loads a made-up file from `messy.ts`.
+
+Automated tests use stand-in replies, so they cover what the app does with a good, bad or hostile reply. They do not measure how accurately Claude reads real files. That needs a set of real exports with known answers.
+
+Limits: a category typed once above a group of rows is not filled down, two-row column headings are not joined, and choices are not remembered for the next file.
+
+Recovery rate = (sale price − fees − freight − handling) ÷ cost of the goods. The retailer (Tarrow & Finch), its buyers and all prices are made up. Data stays in the browser unless someone chooses Clean up with Claude. Code is in `src/desk/`: `model.ts` has the math, `importer.ts` the uploads and `state.ts` the actions.
 
 Known limits: no logins or shared data, .xlsx files must be pasted or saved as CSV, an item line cannot be divided between lots, and a before-and-after change is not proof of cause.
 
